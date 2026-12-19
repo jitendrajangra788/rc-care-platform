@@ -187,6 +187,32 @@ let memoryCache: { mtimeMs: number; db: DbShape } | null = null;
 let remoteBootstrapped = false;
 let warnedEphemeral = false;
 
+/**
+ * Short-lived read cache. One dashboard click reads the DB several times
+ * (auth in layout + page), so concurrent/near-simultaneous reads share a
+ * single KV/file read. Writes refresh the cache and write handlers bust it
+ * after taking the write lock, so saved data is never stale. Callers always
+ * receive a deep clone, preserving the previous fresh-object semantics.
+ */
+const READ_CACHE_MS = 2000;
+let readCache: { at: number; db: DbShape } | null = null;
+let readInflight: Promise<DbShape> | null = null;
+
+function cloneDb(db: DbShape): DbShape {
+  return JSON.parse(JSON.stringify(db)) as DbShape;
+}
+
+function freshReadCache(): DbShape | null {
+  if (readCache && Date.now() - readCache.at < READ_CACHE_MS) {
+    return cloneDb(readCache.db);
+  }
+  return null;
+}
+
+function bustReadCache() {
+  readCache = null;
+}
+
 async function canUsePath(filePath: string): Promise<boolean> {
   try {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
@@ -342,28 +368,33 @@ export async function getDbStoreInfo() {
 export async function readDb(): Promise<DbShape> {
   await ensureDb();
 
-  if (storeMode === "remote") {
-    // Always re-read from KV so every serverless instance sees latest writes
-    const remote = await remoteReadDb();
-    if (remote) {
-      const next = ensureArrays(remote);
-      memoryCache = { mtimeMs: Date.now(), db: next };
-      return next;
-    }
-    throw new Error("Database is empty or unavailable");
-  }
-
   if (storeMode === "memory") {
     if (!memoryCache) memoryCache = { mtimeMs: Date.now(), db: cloneSeed() };
     return memoryCache.db;
   }
 
-  // Always re-read the file. Windows mtime can stay unchanged across a write,
-  // and Next.js keeps separate module caches for routes vs pages.
-  const raw = await fs.readFile(activeDbPath, "utf8");
-  const db = ensureArrays(JSON.parse(raw) as DbShape);
-  memoryCache = { mtimeMs: Date.now(), db };
-  return db;
+  const cached = freshReadCache();
+  if (cached) return cached;
+
+  if (!readInflight) {
+    readInflight = (async () => {
+      if (storeMode === "remote") {
+        const remote = await remoteReadDb();
+        if (!remote) throw new Error("Database is empty or unavailable");
+        return ensureArrays(remote);
+      }
+      const raw = await fs.readFile(activeDbPath, "utf8");
+      return ensureArrays(JSON.parse(raw) as DbShape);
+    })();
+  }
+  try {
+    const fresh = await readInflight;
+    readCache = { at: Date.now(), db: fresh };
+    memoryCache = { mtimeMs: Date.now(), db: fresh };
+    return cloneDb(fresh);
+  } finally {
+    readInflight = null;
+  }
 }
 
 let fileWriteChain: Promise<void> = Promise.resolve();
@@ -373,6 +404,7 @@ export async function withDbWrite<T>(fn: () => Promise<T>): Promise<T> {
 
   if (storeMode === "remote") {
     const token = await remoteAcquireLock();
+    bustReadCache();
     try {
       return await fn();
     } finally {
@@ -387,6 +419,7 @@ export async function withDbWrite<T>(fn: () => Promise<T>): Promise<T> {
   const previous = fileWriteChain;
   fileWriteChain = previous.catch(() => {}).then(() => gate);
   await previous.catch(() => {});
+  bustReadCache();
   try {
     return await fn();
   } finally {
@@ -402,8 +435,10 @@ export async function writeDb(db: DbShape) {
   if (storeMode === "remote") {
     const ok = await remoteWriteDb(next);
     if (!ok) {
+      bustReadCache();
       throw new Error("Could not save changes. Please try again.");
     }
+    readCache = { at: Date.now(), db: cloneDb(next) };
     return;
   }
 
@@ -413,10 +448,12 @@ export async function writeDb(db: DbShape) {
 
   await writeJsonFile(activeDbPath, next);
   memoryCache = { mtimeMs: Date.now(), db: next };
+  readCache = { at: Date.now(), db: cloneDb(next) };
 }
 
 export async function resetDb() {
   const seeded = cloneSeed();
+  bustReadCache();
   memoryCache = { mtimeMs: Date.now(), db: seeded };
   const store = await resolveStore();
   if (store.mode === "remote") {

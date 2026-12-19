@@ -61,6 +61,10 @@ import { SessionTimeoutDialog } from "@/components/dashboard/SessionTimeoutDialo
 import { UserMenu } from "@/components/dashboard/UserMenu";
 import { Badge } from "@/components/ui/Badge";
 import { LocaleProvider, useLocale } from "@/lib/i18n";
+import {
+  RELOAD_AFTER_SAVE_EVENT,
+  type ReloadAfterSaveDetail,
+} from "@/lib/client-refresh";
 
 const icons: Record<NavIcon, React.ComponentType<{ className?: string }>> = {
   overview: LayoutDashboard,
@@ -181,6 +185,18 @@ function DashboardShellInner({
     const id = window.setTimeout(() => setCollapsed(readCollapsed()), 0);
     return () => window.clearTimeout(id);
   }, []);
+
+  // Soft refresh after saves (instead of a slow full-page reload).
+  useEffect(() => {
+    const onReload = (event: Event) => {
+      event.preventDefault();
+      const href = (event as CustomEvent<ReloadAfterSaveDetail>).detail?.href;
+      if (href && href !== pathname) router.push(href);
+      else router.refresh();
+    };
+    window.addEventListener(RELOAD_AFTER_SAVE_EVENT, onReload);
+    return () => window.removeEventListener(RELOAD_AFTER_SAVE_EVENT, onReload);
+  }, [router, pathname]);
 
   // Auto-expand only the group that owns the current page (on route change).
   useEffect(() => {

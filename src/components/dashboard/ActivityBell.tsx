@@ -126,9 +126,16 @@ export function ActivityBell({ historyHref }: { historyHref?: string }) {
   }, []);
 
   useEffect(() => {
-    const unlock = () => unlockNotificationSound();
-    window.addEventListener("pointerdown", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
+    const unlock = () => {
+      if (unlockNotificationSound()) {
+        window.removeEventListener("touchstart", unlock);
+        window.removeEventListener("click", unlock);
+        window.removeEventListener("keydown", unlock);
+      }
+    };
+    window.addEventListener("touchstart", unlock, { passive: true });
+    window.addEventListener("click", unlock, { passive: true });
+    window.addEventListener("keydown", unlock, { passive: true });
 
     const boot = window.setTimeout(() => void load(false), 800);
     const t = window.setInterval(() => {
@@ -142,7 +149,8 @@ export function ActivityBell({ historyHref }: { historyHref?: string }) {
       window.clearTimeout(boot);
       window.clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("touchstart", unlock);
+      window.removeEventListener("click", unlock);
       window.removeEventListener("keydown", unlock);
     };
   }, [load]);

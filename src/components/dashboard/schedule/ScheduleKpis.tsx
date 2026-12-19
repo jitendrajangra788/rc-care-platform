@@ -83,7 +83,7 @@ export function ScheduleKpis({
 
   return (
     <section className="space-y-1">
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5 sm:grid sm:grid-cols-3 sm:overflow-visible lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
         {items.map((item) => {
           const Icon = item.icon;
           const clickable = "onClick" in item && item.onClick;

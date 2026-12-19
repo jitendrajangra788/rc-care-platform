@@ -174,12 +174,26 @@ export function writeLocalSoundPref(enabled: boolean) {
 /** Call from a user gesture so later sounds are allowed by autoplay policy. */
 export function unlockNotificationSound() {
   const ctx = context();
-  if (ctx && ctx.state === "suspended") void ctx.resume();
-  unlocked = true;
+  if (ctx) {
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    try {
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      /* ignore */
+    }
+    if (ctx.state === "running") unlocked = true;
+  } else {
+    unlocked = true;
+  }
   // Some browsers need one utterance from a gesture before speech works later.
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.getVoices();
   }
+  return unlocked;
 }
 
 /** Legacy API — plain chime at current volume. */
@@ -204,7 +218,7 @@ function playTone(kind: Tone, volume: number) {
 
 function tone(ctx: AudioContext, kind: Tone, volume: number) {
   const now = ctx.currentTime;
-  const peak = Math.max(0.0002, 0.3 * volume);
+  const peak = Math.max(0.0002, 0.75 * volume);
   const notes: { f: number; at: number; dur: number; type: OscillatorType }[] =
     kind === "success"
       ? [

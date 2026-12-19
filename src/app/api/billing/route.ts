@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import type { Invoice, PaymentRecord } from "@/lib/types";
 
 export async function GET() {
@@ -22,6 +22,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
   if (!session || !isStaffOpsRole(normalizeRole(session.role))) {
@@ -103,9 +104,11 @@ export async function PATCH(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ invoice: db.invoices[idx], payment });
+  });
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   {
     const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
@@ -132,7 +135,7 @@ export async function POST(req: Request) {
 
   const amount = typeof body.amount === "number" ? body.amount : booking.amount;
   const invoice: Invoice = {
-    id: `INV-${String(db.invoices.length + 101).padStart(3, "0")}`,
+    id: `INV-${Date.now()}`,
     bookingId: booking.id,
     patientName: booking.patientName,
     amount,
@@ -151,4 +154,5 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ invoice }, { status: 201 });
+  });
 }

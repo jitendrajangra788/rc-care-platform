@@ -1,7 +1,8 @@
 "use client";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 import { FormEvent, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { HeartPulse, Users } from "lucide-react";
 import {
   CartesianGrid,
@@ -47,7 +48,6 @@ export function VitalsPanel({
   patients: Patient[];
   canWrite?: boolean;
 }) {
-  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
@@ -101,7 +101,7 @@ export function VitalsPanel({
       spo2: "",
       notes: "",
     }));
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (
@@ -269,9 +269,9 @@ export function VitalsPanel({
               return (
                 <ListTile key={v.id} className="animate-dash-in">
                   <ListTileHeader>
-                    <h3 className="font-display text-lg text-heading">
+                    <Link href={`/dashboard/admin/vitals/${v.id}`} className="font-display text-lg text-heading hover:text-primary">
                       {patient?.name || v.patientId}
-                    </h3>
+                    </Link>
                     <span className="text-xs text-muted">{formatDateTime(v.recordedAt)}</span>
                   </ListTileHeader>
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -297,7 +297,12 @@ export function VitalsPanel({
                     </div>
                   </div>
                   {v.notes ? <p className="mt-3 text-sm text-heading">{v.notes}</p> : null}
-                  <ListTileMeta className="mt-2">{v.recordedByName}</ListTileMeta>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <ListTileMeta>{v.recordedByName}</ListTileMeta>
+                    <Link href={`/dashboard/admin/vitals/${v.id}`} className="text-xs font-semibold text-primary">
+                      Open reading
+                    </Link>
+                  </div>
                 </ListTile>
               );
             })}

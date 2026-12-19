@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiUser, requirePermission } from "@/lib/api-guard";
-import { readDb, writeDb } from "@/lib/db";
+import { defaultSettings } from "@/lib/defaults";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { can, isStaffOpsRole, normalizeRole } from "@/lib/permissions";
 import type { AppNotification } from "@/lib/types";
 
@@ -8,15 +9,18 @@ export async function GET() {
   const auth = await requirePermission("notifications.read");
   if ("error" in auth) return auth.error;
   const db = await readDb();
-  const role = normalizeRole(auth.user.role);
-  let notifications = db.notifications || [];
-  if (!isStaffOpsRole(role)) {
-    notifications = notifications.filter((n) => n.userId === auth.user.id);
-  }
-  return NextResponse.json({ notifications });
+  const notifications = (db.notifications || []).filter((n) => n.userId === auth.user.id);
+  const unread = notifications.filter((n) => !n.readAt).length;
+  const settings = { ...defaultSettings, ...(db.settings || {}) };
+  return NextResponse.json({
+    notifications,
+    unread,
+    notificationSound: settings.notificationSound !== false,
+  });
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requireApiUser();
   if ("error" in auth) return auth.error;
   if (!isStaffOpsRole(normalizeRole(auth.user.role))) {
@@ -39,9 +43,11 @@ export async function POST(req: Request) {
   db.notifications.unshift(row);
   await writeDb(db);
   return NextResponse.json({ notification: row }, { status: 201 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requireApiUser();
   if ("error" in auth) return auth.error;
   if (!can(auth.user, "notifications.read")) {
@@ -66,4 +72,5 @@ export async function PATCH(req: Request) {
   db.notifications[idx] = { ...db.notifications[idx], readAt: new Date().toISOString() };
   await writeDb(db);
   return NextResponse.json({ notification: db.notifications[idx] });
+  });
 }

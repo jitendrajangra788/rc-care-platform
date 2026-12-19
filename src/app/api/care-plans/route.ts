@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/api-guard";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { normalizeRole } from "@/lib/permissions";
 import { dutiesForStaff, patientIdsForUser, redactNursePatient, staffForUser } from "@/lib/scope";
 import type { CarePlan } from "@/lib/types";
@@ -25,6 +25,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("clinical.write");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(carePlanSchema, await req.json().catch(() => null));
@@ -54,9 +55,11 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ carePlan: row }, { status: 201 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("clinical.write");
   if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => null);
@@ -76,4 +79,5 @@ export async function PATCH(req: Request) {
   };
   await writeDb(db);
   return NextResponse.json({ carePlan: db.carePlans[idx] });
+  });
 }

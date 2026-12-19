@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { pushActivity } from "@/lib/activity";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const body = (await req.json()) as {
     name?: string;
     phone?: string;
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
 
   const db = await readDb();
   const lead = {
-    id: `L-${String(db.leads.length + 1).padStart(2, "0")}`,
+    id: `L-${Date.now()}`,
     name: body.name.trim(),
     phone: body.phone.trim(),
     email: body.email?.trim(),
@@ -44,4 +45,5 @@ export async function POST(req: Request) {
   await writeDb(db);
 
   return NextResponse.json({ ok: true, lead });
+  });
 }

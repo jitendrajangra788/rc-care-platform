@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
-import { readDb, saveDataUrlImage, writeDb } from "@/lib/db";
+import { readDb, saveDataUrlImage, writeDb, withDbWrite } from "@/lib/db";
 import { isStaffOpsRole, normalizeRole } from "@/lib/permissions";
 import { dutyLabel, medicationsForUser, staffForUser } from "@/lib/scope";
 import type { MedicationLog, MedicationType } from "@/lib/types";
@@ -27,6 +27,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session || session.role !== "nurse") {
     return NextResponse.json({ error: "Only staff can add medicine logs" }, { status: 401 });
@@ -100,9 +101,11 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ medication: log }, { status: 201 });
+  });
 }
 
 export async function DELETE(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -134,4 +137,5 @@ export async function DELETE(req: Request) {
   db.medications = db.medications.filter((m) => m.id !== id);
   await writeDb(db);
   return NextResponse.json({ ok: true });
+  });
 }

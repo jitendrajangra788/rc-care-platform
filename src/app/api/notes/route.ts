@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import type { CareNote } from "@/lib/types";
 
 export async function GET() {
@@ -23,6 +23,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session || (session.role !== "nurse" && session.role !== "admin")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
 
   const db = await readDb();
   const note: CareNote = {
-    id: `cn${db.careNotes.length + 1}`,
+    id: `cn-${Date.now()}`,
     bookingId: body.bookingId,
     nurseId: session.id,
     vitals: body.vitals ?? {},
@@ -54,4 +55,5 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ note }, { status: 201 });
+  });
 }

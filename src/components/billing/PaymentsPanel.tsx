@@ -2,20 +2,20 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FileText, Wallet } from "lucide-react";
+import { Plus, Search, Wallet } from "lucide-react";
 import type { Invoice, PaymentRecord } from "@/lib/types";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { usePagedList } from "@/hooks/usePagedList";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { FilterTabs } from "@/components/ui/FilterTabs";
 import { FormField, Input, Select } from "@/components/ui/Input";
-import { ListToolbar } from "@/components/ui/ListToolbar";
 import { Pagination } from "@/components/ui/Pagination";
-import { Panel, StatCard } from "@/components/dashboard/DashboardShell";
+import { Drawer } from "@/components/ui/Drawer";
+import { reloadAfterSave } from "@/lib/client-refresh";
+import { FinanceKpi } from "@/components/billing/FinanceNav";
 
 export function PaymentsPanel({
   payments,
@@ -24,11 +24,11 @@ export function PaymentsPanel({
   payments: PaymentRecord[];
   invoices: Invoice[];
 }) {
-  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [method, setMethod] = useState<"all" | PaymentRecord["method"]>("all");
+  const [recordOpen, setRecordOpen] = useState(false);
   const openInvoices = invoices.filter((i) => i.status !== "paid");
   const [form, setForm] = useState({
     invoiceId: openInvoices[0]?.id || invoices[0]?.id || "",
@@ -45,7 +45,8 @@ export function PaymentsPanel({
   }, [payments]);
 
   const filtered = useMemo(() => {
-    return payments.filter((p) => {
+    return payments
+      .filter((p) => {
       const q = query.trim().toLowerCase();
       const inv = invoices.find((i) => i.id === p.invoiceId);
       const matchQ =
@@ -56,7 +57,9 @@ export function PaymentsPanel({
         (p.note || "").toLowerCase().includes(q);
       const matchM = method === "all" || p.method === method;
       return matchQ && matchM;
-    });
+      })
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [payments, invoices, query, method]);
 
   const { page, pageCount, pageSize, rows, setPage, setPageSize, resetPage } =
@@ -85,7 +88,8 @@ export function PaymentsPanel({
     }
     toast.success("Payment recorded", formatCurrency(Number(form.amount)));
     setForm((prev) => ({ ...prev, amount: "", note: "" }));
-    router.refresh();
+    setRecordOpen(false);
+    reloadAfterSave();
   }
 
   function fillBalance() {
@@ -95,7 +99,7 @@ export function PaymentsPanel({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {error ? (
         <ErrorState
           title="Payment failed"
@@ -105,24 +109,141 @@ export function PaymentsPanel({
         />
       ) : null}
 
-      <div className="dash-grid-stats cols-4">
-        <StatCard label="Ledger total" value={formatCurrency(total)} tone="success" />
-        <StatCard label="Entries" value={String(payments.length)} />
-        <StatCard label="UPI" value={formatCurrency(byMethod.upi || 0)} tone="primary" />
-        <StatCard label="Cash" value={formatCurrency(byMethod.cash || 0)} />
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+        <FinanceKpi label="Ledger total" value={formatCurrency(total)} hint="All recorded collections" />
+        <FinanceKpi label="Entries" value={String(payments.length)} hint="Open a row for the payment page" />
+        <FinanceKpi label="UPI" value={formatCurrency(byMethod.upi || 0)} hint="UPI collections" />
+        <FinanceKpi label="Cash" value={formatCurrency(byMethod.cash || 0)} hint="Cash collections" />
       </div>
 
-      <div className="grid gap-2 lg:grid-cols-[0.95fr_1.15fr]">
-        <Panel title="Record payment" subtitle="Posts to ledger and updates invoice balance.">
+      <section className="soft-panel space-y-3 rounded-[var(--radius-2xl)] p-3">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
+              Payment ledger
+            </p>
+            <h2 className="font-display text-2xl text-heading">Collections</h2>
+            <p className="mt-0.5 text-sm text-muted">
+              Search, filter by method, then open a payment for the full record.
+            </p>
+          </div>
+          <Button type="button" size="sm" onClick={() => setRecordOpen(true)}>
+            <Plus className="h-3.5 w-3.5" />
+            Record payment
+          </Button>
+        </div>
+
+        <FilterTabs
+          tabs={[
+            { id: "all", label: "All", count: payments.length },
+            { id: "upi", label: "UPI", count: payments.filter((p) => p.method === "upi").length },
+            { id: "cash", label: "Cash", count: payments.filter((p) => p.method === "cash").length },
+            { id: "bank", label: "Bank", count: payments.filter((p) => p.method === "bank").length },
+            { id: "other", label: "Other", count: payments.filter((p) => p.method === "other").length },
+          ]}
+          value={method}
+          onChange={(id) => {
+            setMethod(id as "all" | PaymentRecord["method"]);
+            resetPage();
+          }}
+        />
+
+        <label className="relative block">
+          <span className="sr-only">Search payments</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
+          <input
+            className="field field-with-icon"
+            placeholder="Search invoice, patient, note…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              resetPage();
+            }}
+          />
+        </label>
+
+        {payments.length === 0 ? (
+          <EmptyState
+            icon={<Wallet className="h-5 w-5" />}
+            title="No payments yet"
+            description="Collections from Billing or Record payment appear here."
+            actionLabel="Record payment"
+            onAction={() => setRecordOpen(true)}
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<Search className="h-5 w-5" />}
+            title="No payments match"
+            description="Try another search or method filter."
+          />
+        ) : (
+          <div className="overflow-hidden rounded-2xl border border-[var(--line)]">
+            <div className="hidden grid-cols-[7rem_minmax(0,1.2fr)_6rem_minmax(0,1fr)_9rem_5rem] gap-3 border-b border-[var(--line)] bg-paper-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted xl:grid">
+              <span>Amount</span>
+              <span>Invoice</span>
+              <span>Method</span>
+              <span>Recorded by</span>
+              <span>When</span>
+              <span>Open</span>
+            </div>
+            <ul>
+              {rows.map((p) => {
+                const inv = invoices.find((i) => i.id === p.invoiceId);
+                return (
+                  <li key={p.id} className="border-b border-[var(--line)] last:border-0">
+                    <Link
+                      href={`/dashboard/admin/payments/${encodeURIComponent(p.id)}`}
+                      className="grid gap-2 px-3 py-3 hover:bg-paper-2 xl:grid-cols-[7rem_minmax(0,1.2fr)_6rem_minmax(0,1fr)_9rem_5rem] xl:items-center xl:gap-3 xl:px-4"
+                    >
+                      <p className="font-display text-lg text-heading">{formatCurrency(p.amount)}</p>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-heading">{p.invoiceId}</p>
+                        <p className="truncate text-xs text-muted">
+                          {inv?.patientName || "Invoice not in register"}
+                          {p.note ? ` · ${p.note}` : ""}
+                        </p>
+                      </div>
+                      <span className="w-fit rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase text-primary">
+                        {p.method}
+                      </span>
+                      <p className="text-sm text-muted">{p.recordedByName}</p>
+                      <p className="text-xs text-muted">{formatDateTime(p.createdAt)}</p>
+                      <span className="text-xs font-semibold text-primary">Open</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {filtered.length > 0 ? (
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            pageSize={pageSize}
+            total={payments.length}
+            filteredCount={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            noun="payments"
+          />
+        ) : null}
+      </section>
+
+      <Drawer
+        open={recordOpen}
+        title="Record payment"
+        description="Posts to the ledger and updates the invoice balance."
+        onClose={() => setRecordOpen(false)}
+      >
           {invoices.length === 0 ? (
             <EmptyState
-              icon={<FileText className="h-5 w-5" />}
               title="No invoices to collect"
               description="Create an invoice in Billing before recording a payment."
-              className="py-3"
             />
           ) : (
-            <form onSubmit={onSubmit} className="space-y-1.5">
+          <form onSubmit={onSubmit} className="space-y-3">
               <FormField label="Invoice *">
                 <Select
                   required
@@ -169,104 +290,12 @@ export function PaymentsPanel({
                   onChange={(e) => setForm({ ...form, note: e.target.value })}
                 />
               </FormField>
-              <div className="flex flex-wrap gap-2">
                 <Button type="submit" loading={saving} disabled={saving}>
                   Save payment
                 </Button>
-                <Link href="/dashboard/admin/billing" className="btn btn-outline">
-                  Open billing
-                </Link>
-              </div>
             </form>
           )}
-        </Panel>
-
-        <Panel title="Payment ledger" subtitle={`${filtered.length} shown`}>
-          <ListToolbar
-            className="mb-1.5"
-            query={query}
-            onQueryChange={(v) => {
-              setQuery(v);
-              resetPage();
-            }}
-            placeholder="Search invoice, patient, note…"
-            filters={[
-              { id: "all", label: "all" },
-              { id: "upi", label: "upi" },
-              { id: "cash", label: "cash" },
-              { id: "bank", label: "bank" },
-              { id: "other", label: "other" },
-            ]}
-            activeFilter={method}
-            onFilterChange={(id) => {
-              setMethod(id as "all" | PaymentRecord["method"]);
-              resetPage();
-            }}
-          />
-
-          {payments.length === 0 ? (
-            <EmptyState
-              icon={<Wallet className="h-5 w-5" />}
-              title="No payments yet"
-              description="Collections from Billing or this form appear here."
-            />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={<Wallet className="h-5 w-5" />}
-              title="No payments match"
-              description="Try another search or method filter."
-            />
-          ) : (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Amount</th>
-                    <th>Invoice</th>
-                    <th>Method</th>
-                    <th>By</th>
-                    <th>When</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((p) => {
-                    const inv = invoices.find((i) => i.id === p.invoiceId);
-                    return (
-                      <tr key={p.id}>
-                        <td className="font-display text-base text-heading">
-                          {formatCurrency(p.amount)}
-                        </td>
-                        <td>
-                          <p className="font-semibold text-heading">{p.invoiceId}</p>
-                          <p className="text-xs text-muted">{inv?.patientName || "—"}</p>
-                          {p.note ? <p className="text-xs text-muted">{p.note}</p> : null}
-                        </td>
-                        <td>
-                          <Badge tone="primary">{p.method}</Badge>
-                        </td>
-                        <td className="text-sm text-muted">{p.recordedByName}</td>
-                        <td className="text-xs text-muted">{formatDateTime(p.createdAt)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {filtered.length > 0 ? (
-            <Pagination
-              page={page}
-              pageCount={pageCount}
-              pageSize={pageSize}
-              total={payments.length}
-              filteredCount={filtered.length}
-              onPageChange={setPage}
-              onPageSizeChange={setPageSize}
-              noun="payments"
-            />
-          ) : null}
-        </Panel>
-      </div>
+      </Drawer>
     </div>
   );
 }

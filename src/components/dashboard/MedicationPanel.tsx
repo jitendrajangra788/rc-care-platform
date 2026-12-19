@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ClipboardPlus, Trash2 } from "lucide-react";
 import type { Booking, MedicationLog, MedicationType } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -9,6 +8,7 @@ import { usePagedList } from "@/hooks/usePagedList";
 import { PhotoCapture } from "@/components/dashboard/PhotoCapture";
 import { Pagination } from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/toast";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 const typeOptions: { value: MedicationType; label: string }[] = [
   { value: "injection", label: "Injection" },
@@ -35,7 +35,6 @@ export function MedicationPanel({
   duties: Booking[];
   logs: MedicationLog[];
 }) {
-  const router = useRouter();
   const [bookingId, setBookingId] = useState(duties[0]?.id || "");
   const [medicineName, setMedicineName] = useState("");
   const [type, setType] = useState<MedicationType>("injection");
@@ -82,7 +81,7 @@ export function MedicationPanel({
     setNotes("");
     setTimeGiven("");
     setPhotoDataUrl(null);
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function onDelete(id: string) {
@@ -94,7 +93,7 @@ export function MedicationPanel({
       return;
     }
     toast.success("Entry removed successfully");
-    router.refresh();
+    reloadAfterSave();
   }
 
   const selected = duties.find((d) => d.id === bookingId);

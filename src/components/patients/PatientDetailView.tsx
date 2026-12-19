@@ -1,4 +1,5 @@
 "use client";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -19,7 +20,6 @@ import {
   ShieldCheck,
   Stethoscope,
   UserRound,
-  Users,
 } from "lucide-react";
 import type {
   ActivityEvent,
@@ -34,7 +34,6 @@ import type {
   MedSchedule,
   Patient,
   PaymentRecord,
-  SessionUser,
   VitalRecord,
 } from "@/lib/types";
 import {
@@ -69,7 +68,6 @@ import {
 type Tab =
   | "overview"
   | "personal"
-  | "family"
   | "bookings"
   | "clinical"
   | "care-plans"
@@ -95,7 +93,6 @@ type NurseRef = { id: string; name: string; phone?: string; role?: string };
 const tabs: { id: Tab; label: string; icon: typeof UserRound }[] = [
   { id: "overview", label: "Overview", icon: UserRound },
   { id: "personal", label: "Personal", icon: ClipboardList },
-  { id: "family", label: "Family", icon: Users },
   { id: "bookings", label: "Bookings", icon: CalendarPlus },
   { id: "clinical", label: "Clinical", icon: Stethoscope },
   { id: "care-plans", label: "Care Plans", icon: ClipboardList },
@@ -138,8 +135,6 @@ export function PatientDetailView({
   doctorNotes = [],
   attendance = [],
   assignedNurses = [],
-  familyContacts = [],
-  portalUser = null,
   activities = [],
   auditTrail = [],
   documents = [],
@@ -160,8 +155,6 @@ export function PatientDetailView({
   doctorNotes?: DoctorNote[];
   attendance?: Attendance[];
   assignedNurses?: NurseRef[];
-  familyContacts?: SessionUser[];
-  portalUser?: SessionUser | null;
   activities?: ActivityEvent[];
   auditTrail?: AuditLog[];
   documents?: PatientDoc[];
@@ -174,7 +167,6 @@ export function PatientDetailView({
   const [tab, setTab] = useState<Tab>("overview");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [portalSaving, setPortalSaving] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [errors, setErrors] = useState<PatientFormErrors>({});
   const [form, setForm] = useState<PatientFormValues>(() =>
@@ -187,20 +179,10 @@ export function PatientDetailView({
           address: patient.address || "",
           area: patient.area || "Bhilwara",
           notes: patient.notes || "",
-          familyUserId: "",
         }
       : emptyPatientForm(),
   );
   const [status, setStatus] = useState<Patient["status"]>(patient?.status || "active");
-  const [portalEmail, setPortalEmail] = useState(portalUser?.email || "");
-  const [portalPassword, setPortalPassword] = useState("");
-  const [oneTimeCred, setOneTimeCred] = useState<{ email: string; password: string } | null>(
-    null,
-  );
-
-  useEffect(() => {
-    if (portalUser?.email) setPortalEmail(portalUser.email);
-  }, [portalUser?.email]);
 
   useEffect(() => {
     if (!patient) return;
@@ -212,7 +194,6 @@ export function PatientDetailView({
       address: patient.address || "",
       area: patient.area || "Bhilwara",
       notes: patient.notes || "",
-      familyUserId: "",
     });
     setStatus(patient.status);
   }, [patient]);
@@ -278,39 +259,7 @@ export function PatientDetailView({
     }
     toast.success("Patient updated", titleCase(form.name));
     setEditing(false);
-    router.refresh();
-  }
-
-  async function savePortalLogin(e: React.FormEvent) {
-    e.preventDefault();
-    if (!patient) return;
-    if (!portalEmail.trim() || portalPassword.trim().length < 6) {
-      toast.error("Portal login", "Email + password (min 6) required");
-      return;
-    }
-    setPortalSaving(true);
-    setOneTimeCred(null);
-    const res = await fetch("/api/patients/portal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        patientId: patient.id,
-        email: portalEmail.trim(),
-        password: portalPassword,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setPortalSaving(false);
-    if (!res.ok) {
-      toast.error("Portal login failed", data.error || "Try again");
-      return;
-    }
-    // One-time reveal only from the value just typed — never from server/DB
-    const typedPassword = portalPassword;
-    setOneTimeCred({ email: String(data.email || portalEmail.trim()), password: typedPassword });
-    setPortalPassword("");
-    toast.success("Portal ready", "Copy credentials now — password won't be shown again");
-    router.refresh();
+    reloadAfterSave();
   }
 
   function downloadSummary() {
@@ -509,16 +458,6 @@ export function PatientDetailView({
                 </Button>
                 {moreOpen ? (
                   <div className="absolute right-0 z-30 mt-1 w-48 overflow-hidden rounded-[0.85rem] border border-[var(--line)] bg-white py-1 text-heading shadow-[var(--shadow-md)]">
-                    <button
-                      type="button"
-                      className="block w-full px-3 py-2 text-left text-sm hover:bg-[var(--surface-muted)]"
-                      onClick={() => {
-                        setTab("family");
-                        setMoreOpen(false);
-                      }}
-                    >
-                      Portal access
-                    </button>
                     <Link
                       href="/dashboard/admin/vitals"
                       className="block px-3 py-2 text-sm hover:bg-[var(--surface-muted)]"
@@ -715,30 +654,6 @@ export function PatientDetailView({
               </dl>
             </Panel>
 
-            <Panel title="Family / portal" subtitle={`${familyContacts.length} linked`}>
-              {familyContacts.length === 0 ? (
-                <EmptyState
-                  title="No portal access"
-                  description="Create login from the Family tab."
-                  actionLabel="Open Family"
-                  onAction={() => setTab("family")}
-                />
-              ) : (
-                <div className="space-y-2">
-                  {familyContacts.map((u) => (
-                    <ListTile key={u.id}>
-                      <p className="font-semibold text-heading">{titleCase(u.name)}</p>
-                      <ListTileMeta>
-                        {u.email}
-                        {u.id === portalUser?.id ? " · Primary portal" : ""}
-                        {u.active === false ? " · Inactive" : ""}
-                      </ListTileMeta>
-                    </ListTile>
-                  ))}
-                </div>
-              )}
-            </Panel>
-
             <Panel title="Upcoming booking">
               {upcomingBooking ? (
                 <div>
@@ -809,7 +724,6 @@ export function PatientDetailView({
                     setErrors({});
                   }}
                   errors={errors}
-                  showFamilyLink={false}
                 />
                 <FormField label="Status">
                   <Select value={status} onChange={(e) => setStatus(e.target.value as Patient["status"])}>
@@ -852,113 +766,6 @@ export function PatientDetailView({
               </p>
             </Panel>
           </div>
-        </div>
-      ) : null}
-
-      {/* FAMILY */}
-      {tab === "family" ? (
-        <div className="grid gap-3 lg:grid-cols-[1fr_1fr]">
-          <Panel title="Family & contacts" subtitle="Linked portal accounts for this patient only">
-            {familyContacts.length === 0 ? (
-              <EmptyState
-                title="No linked contacts"
-                description="Create a portal login to grant family desk access for this patient only."
-              />
-            ) : (
-              <div className="space-y-2">
-                {familyContacts.map((u) => (
-                  <ListTile key={u.id}>
-                    <ListTileHeader>
-                      <div>
-                        <p className="font-display text-base text-heading">{titleCase(u.name)}</p>
-                        <ListTileMeta>
-                          {u.email}
-                          {u.phone ? ` · ${formatPhone(u.phone)}` : ""}
-                        </ListTileMeta>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {u.id === portalUser?.id ? <Badge tone="primary">Primary</Badge> : null}
-                        <Badge tone={u.active === false ? "danger" : "success"}>
-                          {u.active === false ? "Inactive" : "Portal access"}
-                        </Badge>
-                      </div>
-                    </ListTileHeader>
-                    <p className="mt-2 text-xs text-muted">
-                      Scoped to this patient record — cannot see other patients.
-                    </p>
-                  </ListTile>
-                ))}
-              </div>
-            )}
-            <p className="mt-3 text-xs text-muted">
-              Relationship labels / multi-permission matrix need CRM contact schema — not available yet.
-            </p>
-          </Panel>
-
-          <Panel
-            title="Portal login"
-            subtitle={portalUser ? "Active — reset password securely" : "Create family / patient desk access"}
-          >
-            {portalUser ? (
-              <div className="mb-3 flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--primary-soft)] px-3 py-2 text-sm">
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                <span>
-                  Active: <strong>{portalUser.email}</strong>
-                  {portalUser.active === false ? " (inactive)" : ""}
-                </span>
-              </div>
-            ) : (
-              <p className="mb-3 text-sm text-muted">
-                Existing passwords are never shown. After create/reset, copy the one-time password immediately.
-              </p>
-            )}
-            <form onSubmit={savePortalLogin} className="space-y-2">
-              <FormField label="Login email *">
-                <Input
-                  type="email"
-                  required
-                  value={portalEmail}
-                  onChange={(e) => setPortalEmail(e.target.value)}
-                  placeholder="family@example.com"
-                  autoComplete="off"
-                />
-              </FormField>
-              <FormField
-                label={portalUser ? "New password *" : "Temporary password *"}
-                hint="Min 6 characters · stored hashed"
-              >
-                <Input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={portalPassword}
-                  onChange={(e) => setPortalPassword(e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                />
-              </FormField>
-              <Button type="submit" loading={portalSaving} disabled={portalSaving}>
-                {portalUser ? "Reset portal password" : "Create portal login"}
-              </Button>
-            </form>
-            {oneTimeCred ? (
-              <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--warning)]/30 bg-[var(--warning-soft)] px-3 py-2.5 text-sm">
-                <p className="font-semibold text-heading">One-time credentials — copy now</p>
-                <p className="mt-1">
-                  <strong>Email:</strong> {oneTimeCred.email}
-                </p>
-                <p>
-                  <strong>Password:</strong> {oneTimeCred.password}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  This password will not be displayed again. Share securely, then dismiss this panel.
-                </p>
-                <Button size="sm" variant="outline" className="mt-2" onClick={() => setOneTimeCred(null)}>
-                  Dismiss
-                </Button>
-              </div>
-            ) : null}
-          </Panel>
         </div>
       ) : null}
 

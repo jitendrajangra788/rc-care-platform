@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import type { CarePlan, Patient } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField, Input, Select, Textarea } from "@/components/ui/Input";
 import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function CarePlansPanel({
   carePlans,
@@ -21,7 +22,6 @@ export function CarePlansPanel({
   patients: Patient[];
   canWrite?: boolean;
 }) {
-  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     patientId: patients[0]?.id || "",
@@ -54,7 +54,7 @@ export function CarePlansPanel({
     }
     toast.success("Care plan saved");
     setForm((prev) => ({ ...prev, title: "", goals: "", tasks: "" }));
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (
@@ -111,10 +111,15 @@ export function CarePlansPanel({
               return (
                 <ListTile key={p.id} className="animate-dash-in">
                   <ListTileHeader>
-                    <h3 className="font-display text-lg text-heading">{p.title}</h3>
+                    <Link href={`/dashboard/admin/care-plans/${p.id}`} className="font-display text-lg text-heading hover:text-primary">
+                      {p.title}
+                    </Link>
                     <Badge tone={p.status === "active" ? "success" : "neutral"}>{p.status}</Badge>
                   </ListTileHeader>
                   <ListTileMeta>{patient?.name || p.patientId}</ListTileMeta>
+                  <Link href={`/dashboard/admin/care-plans/${p.id}`} className="mt-2 inline-flex text-xs font-semibold text-primary">
+                    Open plan
+                  </Link>
                   {p.goals ? <p className="mt-2 text-sm text-heading">{p.goals}</p> : null}
                   {p.tasks.length ? (
                     <ul className="mt-3 space-y-1.5 border-t border-[var(--line)] pt-3 text-sm text-muted">

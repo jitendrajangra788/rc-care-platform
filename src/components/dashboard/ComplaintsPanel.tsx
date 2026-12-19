@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { MessageSquareWarning } from "lucide-react";
 import type { Complaint } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField, Input, Textarea } from "@/components/ui/Input";
 import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function ComplaintsPanel({
   complaints,
@@ -19,7 +20,6 @@ export function ComplaintsPanel({
   complaints: Complaint[];
   canManage?: boolean;
 }) {
-  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ subject: "", message: "" });
 
@@ -39,7 +39,7 @@ export function ComplaintsPanel({
     }
     toast.success("Complaint submitted");
     setForm({ subject: "", message: "" });
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function updateStatus(id: string, status: Complaint["status"]) {
@@ -54,7 +54,7 @@ export function ComplaintsPanel({
       return;
     }
     toast.success("Updated");
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (
@@ -94,7 +94,9 @@ export function ComplaintsPanel({
             {complaints.map((c) => (
               <ListTile key={c.id} className="animate-dash-in">
                 <ListTileHeader>
-                  <h3 className="font-display text-lg text-heading">{c.subject}</h3>
+                  <Link href={`/dashboard/admin/complaints/${c.id}`} className="font-display text-lg text-heading hover:text-primary">
+                    {c.subject}
+                  </Link>
                   <Badge
                     tone={
                       c.status === "open"
@@ -113,6 +115,9 @@ export function ComplaintsPanel({
                 </ListTileMeta>
                 {canManage ? (
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--line)] pt-3">
+                    <Link href={`/dashboard/admin/complaints/${c.id}`} className="btn btn-outline btn-sm">
+                      Open
+                    </Link>
                     <Button
                       type="button"
                       size="sm"

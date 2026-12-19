@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function RefreshButton({
   label = "Refresh",
@@ -12,7 +12,6 @@ export function RefreshButton({
   label?: string;
   className?: string;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
 
   return (
@@ -22,7 +21,7 @@ export function RefreshButton({
       disabled={busy}
       onClick={() => {
         setBusy(true);
-        router.refresh();
+        reloadAfterSave();
         window.setTimeout(() => setBusy(false), 700);
       }}
     >

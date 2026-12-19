@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { jsonError, requirePermission } from "@/lib/api-guard";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import {
   careerApplicationSchema,
   hireCareerApplicant,
@@ -37,6 +37,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   if (!allowPublicSubmit(`career:${clientIp(req)}`)) {
     return jsonError("Too many submissions. Please try again later.", 429);
   }
@@ -52,9 +53,11 @@ export async function POST(req: Request) {
   const row = insertCareerApplication(db, parsed.data, stored.documents);
   await writeDb(db);
   return NextResponse.json({ ok: true, id: row.id }, { status: 201 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("enquiries.write");
   if ("error" in auth) return auth.error;
   const body = (await req.json().catch(() => null)) as {
@@ -116,4 +119,5 @@ export async function PATCH(req: Request) {
   }
 
   return jsonError("Unknown action");
+  });
 }

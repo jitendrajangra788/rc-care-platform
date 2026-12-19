@@ -46,3 +46,6 @@ next-env.d.ts
 # local JSON database (writing this must not trigger Next.js Fast Refresh)
 /data/db.json
 /.data/
+
+.vercel
+.env*

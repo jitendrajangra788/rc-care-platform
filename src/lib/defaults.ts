@@ -13,4 +13,5 @@ export const defaultSettings: AppSettings = {
   upiId: "",
   demoLogins: true,
   defaultGeofenceM: 250,
+  notificationSound: true,
 };

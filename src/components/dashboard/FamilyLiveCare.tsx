@@ -1,8 +1,8 @@
 "use client";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Download,
@@ -45,7 +45,6 @@ export function FamilyLiveCare({
   schedules: MedSchedule[];
   invoices: Invoice[];
 }) {
-  const router = useRouter();
   const today = todayDutyDate();
   const [bookingId, setBookingId] = useState(bookings[0]?.id || "");
   const [sosOpen, setSosOpen] = useState(false);
@@ -123,7 +122,7 @@ export function FamilyLiveCare({
     toast.success("SOS sent to care desk");
     e.currentTarget.reset();
     setSosOpen(false);
-    router.refresh();
+    reloadAfterSave();
   }
 
   if (!selected) {

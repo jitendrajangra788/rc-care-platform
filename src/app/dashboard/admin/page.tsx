@@ -319,9 +319,10 @@ export default async function AdminDashboardPage() {
               {todayActiveDuties.slice(0, 6).map((b) => {
                 const nurse = db.staff.find((s) => s.id === b.assignedStaffId);
                 return (
-                  <div
+                  <Link
                     key={b.id}
-                    className="flex items-center justify-between gap-2 rounded-[0.7rem] bg-[var(--surface-muted)]/70 px-2 py-1.5"
+                    href={`/dashboard/admin/bookings/${b.id}`}
+                    className="flex items-center justify-between gap-2 rounded-[0.7rem] bg-[var(--surface-muted)]/70 px-2 py-1.5 hover:bg-[var(--primary-soft)]"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-heading">{b.patientName}</p>
@@ -331,7 +332,7 @@ export default async function AdminDashboardPage() {
                       </p>
                     </div>
                     <StatusBadge status={b.status} />
-                  </div>
+                  </Link>
                 );
               })}
             </div>
@@ -351,9 +352,10 @@ export default async function AdminDashboardPage() {
           ) : (
             <div className="space-y-1">
               {pendingUnassigned.slice(0, 6).map((b) => (
-                <div
+                <Link
                   key={b.id}
-                  className="flex items-center justify-between gap-2 rounded-[0.7rem] bg-[var(--surface-muted)]/70 px-2 py-1.5"
+                  href={`/dashboard/admin/bookings/${b.id}`}
+                  className="flex items-center justify-between gap-2 rounded-[0.7rem] bg-[var(--surface-muted)]/70 px-2 py-1.5 hover:bg-[var(--primary-soft)]"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-heading">{b.patientName}</p>
@@ -367,7 +369,7 @@ export default async function AdminDashboardPage() {
                       !b.assignedStaffId && b.status !== "pending" ? "unassigned" : undefined
                     }
                   />
-                </div>
+                </Link>
               ))}
             </div>
           )}
@@ -386,9 +388,10 @@ export default async function AdminDashboardPage() {
           ) : (
             <div className="space-y-1">
               {db.leads.slice(0, 5).map((l) => (
-                <div
+                <Link
                   key={l.id}
-                  className="rounded-[0.7rem] border border-[var(--line)] px-2 py-1.5"
+                  href={`/dashboard/admin/leads/${l.id}`}
+                  className="block rounded-[0.7rem] border border-[var(--line)] px-2 py-1.5 hover:bg-[var(--primary-soft)]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-sm font-semibold text-heading">{l.name}</p>
@@ -397,7 +400,7 @@ export default async function AdminDashboardPage() {
                   <p className="mt-0.5 truncate text-[10px] text-muted">
                     {l.careType} · {l.phone}
                   </p>
-                </div>
+                </Link>
               ))}
             </div>
           )}

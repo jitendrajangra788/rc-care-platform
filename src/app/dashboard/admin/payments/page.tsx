@@ -2,6 +2,7 @@ import { requireOps } from "@/lib/auth";
 import { readDb } from "@/lib/db";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { PaymentsPanel } from "@/components/billing/PaymentsPanel";
+import { FinanceNav } from "@/components/billing/FinanceNav";
 
 export default async function AdminPaymentsPage() {
   await requireOps();
@@ -9,10 +10,11 @@ export default async function AdminPaymentsPage() {
   return (
     <div className="dash-stack">
       <PageHeader
-        eyebrow="Finance · Ledger"
+        eyebrow="Finance"
         title="Payments"
-        subtitle="Cash / UPI / bank collections against invoices — synced with billing balances."
+        subtitle="Every collection against an invoice. Open a row for the payment page."
       />
+      <FinanceNav />
       <PaymentsPanel payments={db.payments || []} invoices={db.invoices} />
     </div>
   );

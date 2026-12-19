@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { readDb } from "@/lib/db";
 import { toHomeCareDTO } from "@/lib/enquiries";
 import { can } from "@/lib/permissions";
+import { SectionNav, enquiryNav } from "@/components/dashboard/DeskUi";
 
 export default async function HomeCareRequestDetailPage({
   params,
@@ -36,6 +37,7 @@ export default async function HomeCareRequestDetailPage({
           </Link>
         }
       />
+      <SectionNav label="Enquiries" items={enquiryNav} />
       <HomeCareRequestDetail
         request={request}
         staff={staff}

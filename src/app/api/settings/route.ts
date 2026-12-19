@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/api-guard";
 import { pushAudit } from "@/lib/audit";
 import { defaultSettings } from "@/lib/defaults";
-import { readDb, saveDataUrlImage, writeDb } from "@/lib/db";
+import { readDb, saveDataUrlImage, writeDb, withDbWrite } from "@/lib/db";
 import { parseBody, settingsSchema } from "@/lib/validation";
 
 async function resolveLogoUrl(
@@ -35,14 +35,22 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("settings.write");
   if ("error" in auth) return auth.error;
-  const parsed = parseBody(settingsSchema, await req.json().catch(() => null));
+  const raw = await req.json().catch(() => null);
+  const parsed = parseBody(settingsSchema, raw);
   if (parsed.error || !parsed.data) {
     return NextResponse.json({ error: parsed.error || "Invalid" }, { status: 400 });
   }
   const db = await readDb();
   const prev = { ...defaultSettings, ...(db.settings || {}) };
+  const notificationSound =
+    typeof raw?.notificationSound === "boolean"
+      ? raw.notificationSound
+      : typeof parsed.data.notificationSound === "boolean"
+        ? parsed.data.notificationSound
+        : prev.notificationSound !== false;
 
   let logoUrl = prev.logoUrl || "";
   try {
@@ -62,6 +70,7 @@ export async function PATCH(req: Request) {
         ? parsed.data.supportEmail || prev.supportEmail
         : prev.supportEmail,
     logoUrl,
+    notificationSound,
     updatedAt: new Date().toISOString(),
   };
   pushAudit(db, {
@@ -73,4 +82,5 @@ export async function PATCH(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ settings: db.settings });
+  });
 }

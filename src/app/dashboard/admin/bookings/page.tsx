@@ -1,5 +1,6 @@
 import { readDb } from "@/lib/db";
 import { BookingsWorkspace } from "@/components/dashboard/BookingsWorkspace";
+import { SectionNav, crmNav } from "@/components/dashboard/DeskUi";
 
 export default async function AdminBookingsPage({
   searchParams,
@@ -10,22 +11,18 @@ export default async function AdminBookingsPage({
 }) {
   const db = await readDb();
   const params = await Promise.resolve(searchParams);
-  const familyUsers = db.users
-    .filter((u) => u.role === "family")
-    .map(({ password: _, ...safe }) => {
-      void _;
-      return safe;
-    });
 
   return (
-    <BookingsWorkspace
-      bookings={db.bookings}
-      staff={db.staff}
-      locations={db.careLocations || []}
-      patients={db.patients || []}
-      familyUsers={familyUsers}
-      initialPatientId={params?.patientId}
-      initialQuery={params?.q}
-    />
+    <div className="dash-stack">
+      <SectionNav label="CRM" items={crmNav} />
+      <BookingsWorkspace
+        bookings={db.bookings}
+        staff={db.staff}
+        locations={db.careLocations || []}
+        patients={db.patients || []}
+        initialPatientId={params?.patientId}
+        initialQuery={params?.q}
+      />
+    </div>
   );
 }

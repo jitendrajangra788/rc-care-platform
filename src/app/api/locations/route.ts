@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import type { CareLocation, SiteAllotment } from "@/lib/types";
 
 export async function GET() {
@@ -24,6 +24,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
   if (!session || !isStaffOpsRole(normalizeRole(session.role))) {
@@ -128,9 +129,11 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ location: loc });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   {
     const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
@@ -174,9 +177,11 @@ export async function PATCH(req: Request) {
   };
   await writeDb(db);
   return NextResponse.json({ location: db.careLocations[idx] });
+  });
 }
 
 export async function DELETE(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   {
     const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
@@ -193,4 +198,5 @@ export async function DELETE(req: Request) {
   db.siteAllotments = (db.siteAllotments || []).filter((a) => a.locationId !== id);
   await writeDb(db);
   return NextResponse.json({ ok: true });
+  });
 }

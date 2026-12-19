@@ -1,14 +1,13 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 import { NotebookPen } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function CareNoteForm({ bookingId }: { bookingId: string }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +40,7 @@ export function CareNoteForm({ bookingId }: { bookingId: string }) {
     }
     toast.success("Care note saved successfully");
     setOpen(false);
-    router.refresh();
+    reloadAfterSave();
   }
 
   if (!open) {

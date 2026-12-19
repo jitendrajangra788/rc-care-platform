@@ -1,7 +1,7 @@
 import { readDb } from "@/lib/db";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { LocationsManager } from "@/components/dashboard/LocationsManager";
-import { StatCard } from "@/components/dashboard/DashboardShell";
+import { DeskKpi, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
 
 export default async function AdminLocationsPage() {
   const db = await readDb();
@@ -12,12 +12,13 @@ export default async function AdminLocationsPage() {
       <PageHeader
         eyebrow="Sites"
         title="Care locations"
-        subtitle="Add GPS care sites and allot staff — same flow as old locations / allot_site."
+        subtitle="Open a care site for GPS, allotments, and the full location record."
       />
-      <div className="dash-grid-stats cols-3">
-        <StatCard label="Locations" value={String((db.careLocations || []).length)} />
-        <StatCard label="Active allotments" value={String(activeAllot)} tone="primary" />
-        <StatCard label="Staff roster" value={String(db.staff.length)} />
+      <SectionNav label="Operations" items={opsNav} />
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+        <DeskKpi label="Locations" value={String((db.careLocations || []).length)} hint="Open a site for the record" />
+        <DeskKpi label="Active allotments" value={String(activeAllot)} hint="Staff currently placed" />
+        <DeskKpi label="Staff roster" value={String(db.staff.length)} hint="Available for allotment" />
       </div>
       <LocationsManager
         locations={db.careLocations || []}

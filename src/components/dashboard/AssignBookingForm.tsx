@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Booking, Staff } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function AssignBookingForm({
   bookingId,
@@ -22,7 +22,6 @@ export function AssignBookingForm({
   currentLng?: number;
   currentRadius?: number;
 }) {
-  const router = useRouter();
   const [staffId, setStaffId] = useState(currentStaffId || staff[0]?.id || "");
   const [status, setStatus] = useState<Booking["status"]>(currentStatus);
   const [lat, setLat] = useState(currentLat?.toString() || "");
@@ -51,7 +50,7 @@ export function AssignBookingForm({
       return;
     }
     toast.success("Booking updated successfully", bookingId);
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (

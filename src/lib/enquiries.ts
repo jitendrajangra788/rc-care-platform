@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { pushActivity } from "./activity";
 import { pushAudit } from "./audit";
+import { notifyDutyAssigned, notifyOps } from "./notify";
 import { hashPassword } from "./password";
 import { defaultShiftTimes, findAssignmentConflicts, validateBookingDates } from "./schedule";
 import {
@@ -254,23 +255,6 @@ function history(action: string, extra?: Partial<RecordHistory>): RecordHistory 
     action,
     ...extra,
   };
-}
-
-function notifyOps(db: DbShape, title: string, body: string, href: string) {
-  db.notifications = db.notifications || [];
-  const createdAt = new Date().toISOString();
-  for (const user of db.users) {
-    if (user.role !== "admin" && user.role !== "super_admin" && user.role !== "care_coordinator") continue;
-    db.notifications.unshift({
-      id: `ntf-${Date.now()}-${user.id}`,
-      userId: user.id,
-      title,
-      body,
-      href,
-      createdAt,
-    });
-  }
-  db.notifications = db.notifications.slice(0, 300);
 }
 
 type HomeInput = z.infer<typeof homeCareSubmissionSchema>;
@@ -746,6 +730,7 @@ export function convertHomeCareRequest(
     actorId: actor.id,
     actorName: actor.name,
   });
+  notifyDutyAssigned(db, booking);
   return { request: updated, booking, patient, linkedExisting };
 }
 

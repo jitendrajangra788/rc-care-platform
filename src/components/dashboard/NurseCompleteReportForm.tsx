@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 import { FileUp, Paperclip, Upload } from "lucide-react";
 import type { Booking } from "@/lib/types";
 import { todayISO } from "@/lib/schedule";
@@ -9,6 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/Button";
 import { FormField, Input, Select, Textarea } from "@/components/ui/Input";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function NurseCompleteReportForm({
   patientId,
@@ -21,7 +21,6 @@ export function NurseCompleteReportForm({
   bookings: Booking[];
   defaultBookingId?: string;
 }) {
-  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [fileName, setFileName] = useState("");
   const [fileDataUrl, setFileDataUrl] = useState<string | null>(null);
@@ -99,7 +98,7 @@ export function NurseCompleteReportForm({
     }));
     setFileName("");
     setFileDataUrl(null);
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (

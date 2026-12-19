@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import type { Lead, Patient } from "@/lib/types";
 
 export async function GET() {
@@ -18,6 +18,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   {
     const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Name and phone required" }, { status: 400 });
     }
     const lead: Lead = {
-      id: `L-${String(db.leads.length + 1).padStart(2, "0")}-${Date.now().toString().slice(-4)}`,
+      id: `L-${Date.now()}`,
       name: body.name.trim(),
       phone: body.phone.trim(),
       email: body.email?.trim() || undefined,
@@ -115,9 +116,11 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   {
     const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
@@ -149,9 +152,11 @@ export async function PATCH(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ lead: db.leads[idx] });
+  });
 }
 
 export async function DELETE(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   {
     const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
@@ -175,4 +180,5 @@ export async function DELETE(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ ok: true });
+  });
 }

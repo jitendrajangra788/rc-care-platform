@@ -3,6 +3,7 @@ import { readDb } from "@/lib/db";
 import { todayISO } from "@/lib/schedule";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { ReportsOverview } from "@/components/dashboard/ReportsOverview";
+import { SectionNav, supportNav } from "@/components/dashboard/DeskUi";
 
 export default async function AdminReportsPage() {
   await requireOps();
@@ -45,7 +46,8 @@ export default async function AdminReportsPage() {
 
   return (
     <div className="dash-stack">
-      <PageHeader eyebrow="Analytics" title="Reports" subtitle={`Ops snapshot as of ${today}.`} />
+      <PageHeader eyebrow="Support" title="Reports" subtitle={`Ops snapshot as of ${today}. Open a staff row for the profile.`} />
+      <SectionNav label="Support" items={supportNav} />
       <ReportsOverview data={data} />
     </div>
   );

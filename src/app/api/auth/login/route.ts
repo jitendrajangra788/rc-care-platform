@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { dashboardPathForRole } from "@/lib/roles";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { hashPassword, isHashedPassword, verifyPassword } from "@/lib/password";
 import { normalizeRole } from "@/lib/permissions";
 import { phonesMatch } from "@/lib/phone";
@@ -22,6 +22,7 @@ function rateLimit(key: string) {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   try {
     const json = (await req.json().catch(() => null)) as {
       email?: string;
@@ -100,8 +101,7 @@ export async function POST(req: Request) {
       actorName: user.name,
     });
 
-    // Persist in background so the login response stays snappy
-    void writeDb(db).catch(() => {});
+    await writeDb(db);
 
     const res = NextResponse.json({
       user: {
@@ -128,4 +128,5 @@ export async function POST(req: Request) {
     const message = err instanceof Error ? err.message : "Login service unavailable";
     return NextResponse.json({ error: message }, { status: 500 });
   }
+  });
 }

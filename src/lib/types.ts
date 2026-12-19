@@ -274,6 +274,8 @@ export type AppSettings = {
   upiId?: string;
   demoLogins: boolean;
   defaultGeofenceM: number;
+  /** Play a chime when a new dashboard notification arrives. Default on. */
+  notificationSound?: boolean;
   updatedAt?: string;
 };
 

@@ -56,7 +56,9 @@ export function dutyProgress(
   }
 
   const morning = slotForDay(records, bookingId, dutyDate, "morning");
-  const evening = slotForDay(records, bookingId, dutyDate, "evening");
+  const evening =
+    slotForDay(records, bookingId, dutyDate, "evening") ||
+    slotForDay(records, bookingId, dutyDate, "night");
   return {
     morning,
     evening,

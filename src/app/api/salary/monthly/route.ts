@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { buildMonthlySalary } from "@/lib/salary-month";
 
 export async function GET(req: Request) {
@@ -38,6 +38,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session || session.role !== "admin") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -96,9 +97,11 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ salaries: created, month, year });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session || session.role !== "admin") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -131,4 +134,5 @@ export async function PATCH(req: Request) {
   };
   await writeDb(db);
   return NextResponse.json({ salary: db.monthlySalaries[idx] });
+  });
 }

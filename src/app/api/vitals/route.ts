@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/api-guard";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { normalizeRole } from "@/lib/permissions";
 import { dutiesForStaff, patientIdsForUser, redactNursePatient, staffForUser } from "@/lib/scope";
 import type { VitalRecord } from "@/lib/types";
@@ -26,6 +26,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("clinical.write");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(vitalSchema, await req.json().catch(() => null));
@@ -59,4 +60,5 @@ export async function POST(req: Request) {
   db.vitals.unshift(row);
   await writeDb(db);
   return NextResponse.json({ vital: row }, { status: 201 });
+  });
 }

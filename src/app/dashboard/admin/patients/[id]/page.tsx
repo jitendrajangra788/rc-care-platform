@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireOps } from "@/lib/auth";
 import { readDb } from "@/lib/db";
-import { normalizeRole } from "@/lib/permissions";
 import { PatientDetailView } from "@/components/patients/PatientDetailView";
+import { SectionNav, crmNav } from "@/components/dashboard/DeskUi";
 
 export default async function AdminPatientDetailPage({
   params,
@@ -58,28 +58,6 @@ export default async function AdminPatientDetailPage({
     .filter(Boolean)
     .map((s) => ({ id: s.id, name: s.name, phone: s.phone, role: s.role }));
 
-  const linkedUserIds = new Set<string>([
-    ...(patient.familyUserIds || []),
-    ...(patient.userId ? [patient.userId] : []),
-  ]);
-  const familyContacts = db.users
-    .filter((u) => linkedUserIds.has(u.id))
-    .map(({ password: _, ...safe }) => {
-      void _;
-      return { ...safe, role: normalizeRole(safe.role) };
-    });
-
-  const portalRaw = patient.userId
-    ? db.users.find((u) => u.id === patient.userId)
-    : undefined;
-  const portalUser = portalRaw
-    ? (() => {
-        const { password: _, ...safe } = portalRaw;
-        void _;
-        return { ...safe, role: normalizeRole(safe.role) };
-      })()
-    : null;
-
   const nameLower = patient.name.toLowerCase();
   const activities = (db.activities || [])
     .filter((a) => {
@@ -114,6 +92,8 @@ export default async function AdminPatientDetailPage({
     }));
 
   return (
+    <div className="dash-stack">
+      <SectionNav label="CRM" items={crmNav} />
     <PatientDetailView
       patient={patient}
       bookings={bookings}
@@ -127,8 +107,6 @@ export default async function AdminPatientDetailPage({
       doctorNotes={doctorNotes}
       attendance={attendance}
       assignedNurses={assignedNurses}
-      familyContacts={familyContacts}
-      portalUser={portalUser}
       activities={activities}
       auditTrail={auditTrail}
       documents={documentAttachments}
@@ -136,6 +114,7 @@ export default async function AdminPatientDetailPage({
         db.staff.map((s) => [s.id, { id: s.id, name: s.name, phone: s.phone }]),
       )}
     />
+    </div>
   );
 }
 

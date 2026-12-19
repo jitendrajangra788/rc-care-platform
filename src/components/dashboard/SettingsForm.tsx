@@ -1,13 +1,14 @@
 "use client";
 
 import { FormEvent, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ImagePlus, Trash2 } from "lucide-react";
 import type { AppSettings } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/Button";
 import { FormField, Input, Textarea } from "@/components/ui/Input";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
+import { writeLocalSoundPref } from "@/lib/notification-sound";
 
 async function fileToLogoDataUrl(file: File): Promise<string> {
   const raw = await new Promise<string>((resolve, reject) => {
@@ -41,7 +42,6 @@ async function fileToLogoDataUrl(file: File): Promise<string> {
 }
 
 export function SettingsForm({ settings, canWrite }: { settings: AppSettings; canWrite: boolean }) {
-  const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<AppSettings>(settings);
@@ -62,7 +62,7 @@ export function SettingsForm({ settings, canWrite }: { settings: AppSettings; ca
       return;
     }
     toast.success("Settings saved", "Profile & billing details updated");
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function onLogoPick(file: File | null) {
@@ -91,7 +91,7 @@ export function SettingsForm({ settings, canWrite }: { settings: AppSettings; ca
         setForm((f) => ({ ...f, logoUrl: data.settings.logoUrl }));
       }
       toast.success("Logo saved", "Will show on printed invoices");
-      router.refresh();
+      reloadAfterSave();
     } catch (err) {
       setSaving(false);
       toast.error("Logo failed", err instanceof Error ? err.message : "Try another image");
@@ -214,7 +214,7 @@ export function SettingsForm({ settings, canWrite }: { settings: AppSettings; ca
                           return;
                         }
                         toast.success("Logo removed");
-                        router.refresh();
+                        reloadAfterSave();
                       })();
                     }}
                   >

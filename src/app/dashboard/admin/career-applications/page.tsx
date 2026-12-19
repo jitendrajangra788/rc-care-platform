@@ -3,10 +3,10 @@ import { CareerApplicationsManager } from "@/components/dashboard/CareerApplicat
 import { PageHeader } from "@/components/ui/PageHeader";
 import { readDb } from "@/lib/db";
 import { toCareerDTO } from "@/lib/enquiries";
-import { can } from "@/lib/permissions";
+import { SectionNav, enquiryNav } from "@/components/dashboard/DeskUi";
 
 export default async function CareerApplicationsPage() {
-  const user = await requireOps();
+  await requireOps();
   const db = await readDb();
 
   return (
@@ -14,12 +14,10 @@ export default async function CareerApplicationsPage() {
       <PageHeader
         eyebrow="CRM & Enquiries"
         title="Career Applications"
-        subtitle="Review applicants, schedule interviews, and add a selected person to staff only after verification."
+        subtitle="Open an applicant for documents, interview notes, and hiring after verification."
       />
-      <CareerApplicationsManager
-        applications={(db.careerApplications || []).map(toCareerDTO)}
-        canHire={can(user, "staff.write")}
-      />
+      <SectionNav label="Enquiries" items={enquiryNav} />
+      <CareerApplicationsManager applications={(db.careerApplications || []).map(toCareerDTO)} />
     </div>
   );
 }

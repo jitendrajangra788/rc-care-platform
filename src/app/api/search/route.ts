@@ -89,7 +89,7 @@ export async function GET(req: Request) {
         type: "staff",
         title: s.name,
         subtitle: [s.role, s.status, s.phone, s.email].filter(Boolean).join(" · "),
-        href: `/dashboard/admin/staff?q=${encodeURIComponent(s.name)}`,
+        href: `/dashboard/admin/staff/${s.id}`,
         keywords: [s.name, s.phone, s.email, s.role, s.id, s.area, s.skills?.join(" ")]
           .filter(Boolean)
           .join(" "),

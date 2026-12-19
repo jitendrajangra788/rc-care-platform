@@ -1,8 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   CalendarDays,
+  LayoutGrid,
+  List,
   MapPin,
   Moon,
   Navigation,
@@ -12,15 +15,27 @@ import {
   Users,
 } from "lucide-react";
 import type { Attendance, Booking, Staff } from "@/lib/types";
-import { dutyProgress, normalizeSlot, todayDutyDate } from "@/lib/duty";
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import {
+  dutyProgress,
+  isSingleShift,
+  normalizeSlot,
+  slotForShift,
+  todayDutyDate,
+} from "@/lib/duty";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { usePagedList } from "@/hooks/usePagedList";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FilterTabs } from "@/components/ui/FilterTabs";
+import { Pagination } from "@/components/ui/Pagination";
+import { ViewToggle } from "@/components/ui/ViewToggle";
+import { Drawer } from "@/components/ui/Drawer";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { GpsTrailMap } from "@/components/dashboard/GpsTrailMap";
 import { AttendanceExportBar } from "@/components/dashboard/AttendanceExportBar";
 
 type Tab = "today" | "feed" | "trail" | "staff";
+type DutyFilter = "all" | "pending" | "progress" | "complete";
 
 function formatDistance(meters: number) {
   if (meters >= 1000) return `${(meters / 1000).toFixed(1)} km`;
@@ -28,8 +43,34 @@ function formatDistance(meters: number) {
 }
 
 function slotLabel(type: Attendance["type"]) {
-  const s = normalizeSlot(type);
-  return s || String(type);
+  const slot = normalizeSlot(type);
+  if (slot === "evening" || slot === "night") return "Night";
+  if (slot === "visit") return "Visit";
+  if (slot === "morning") return "Morning";
+  return String(type);
+}
+
+function dutySlots(shift?: Booking["shift"]) {
+  const single = slotForShift(shift);
+  if (single === "morning") return [{ key: "morning" as const, label: "Morning" }];
+  if (single === "night") return [{ key: "night" as const, label: "Night" }];
+  if (single === "visit") return [{ key: "visit" as const, label: "Visit" }];
+  return [
+    { key: "morning" as const, label: "Morning" },
+    { key: "night" as const, label: "Night" },
+  ];
+}
+
+function dutyState(progress: ReturnType<typeof dutyProgress>, shift?: Booking["shift"]) {
+  if (progress.complete) return "complete" as const;
+  if (isSingleShift(shift)) return "pending" as const;
+  if (progress.morningDone) return "progress" as const;
+  return "pending" as const;
+}
+
+function markTime(iso?: string) {
+  if (!iso) return undefined;
+  return new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 }
 
 export function AdminAttendanceWorkspace({
@@ -43,11 +84,15 @@ export function AdminAttendanceWorkspace({
 }) {
   const today = todayDutyDate();
   const [tab, setTab] = useState<Tab>("today");
-  const [query, setQuery] = useState("");
-  const [slotFilter, setSlotFilter] = useState<"all" | "morning" | "evening">("all");
+  const [dutyQuery, setDutyQuery] = useState("");
+  const [feedQuery, setFeedQuery] = useState("");
+  const [dutyFilter, setDutyFilter] = useState<DutyFilter>("all");
+  const [layout, setLayout] = useState<"list" | "grid">("list");
+  const [slotFilter, setSlotFilter] = useState<"all" | "morning" | "night">("all");
   const [staffFilter, setStaffFilter] = useState("all");
-  const [dateFilter, setDateFilter] = useState(today);
-  const [selectedId, setSelectedId] = useState<string | null>(attendance[0]?.id || null);
+  const [dateFilter, setDateFilter] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [inspectOpen, setInspectOpen] = useState(false);
 
   const staffNameById = useMemo(
     () => Object.fromEntries(staff.map((s) => [s.id, s.name])),
@@ -55,8 +100,7 @@ export function AdminAttendanceWorkspace({
   );
 
   const activeDuties = useMemo(
-    () =>
-      bookings.filter((b) => b.status === "active" || b.status === "assigned"),
+    () => bookings.filter((b) => b.status === "active" || b.status === "assigned"),
     [bookings],
   );
 
@@ -65,25 +109,52 @@ export function AdminAttendanceWorkspace({
       (a) => (a.dutyDate || a.createdAt.slice(0, 10)) === today,
     );
     let morning = 0;
-    let evening = 0;
+    let night = 0;
     let complete = 0;
+    let morningNeed = 0;
+    let nightNeed = 0;
     for (const b of activeDuties) {
       const p = dutyProgress(attendance, b.id, today, b.shift);
-      if (p.morningDone) morning += 1;
-      if (p.eveningDone) evening += 1;
+      const slots = dutySlots(b.shift);
+      if (slots.some((s) => s.key === "morning")) {
+        morningNeed += 1;
+        if (p.morningDone) morning += 1;
+      }
+      if (slots.some((s) => s.key === "night")) {
+        nightNeed += 1;
+        if (p.eveningDone) night += 1;
+      }
       if (p.complete) complete += 1;
     }
     return {
       todayMarks: todayRows.length,
       morning,
-      evening,
+      night,
+      morningNeed,
+      nightNeed,
       complete,
-      weak: attendance.filter((a) => a.gpsQuality === "weak").length,
-      desk: attendance.filter((a) => a.markedByAdmin).length,
-      onSite: attendance.filter((a) => a.withinGeofence).length,
-      uniqueStaff: new Set(attendance.map((a) => a.staffId)).size,
+      weak: todayRows.filter((a) => a.gpsQuality === "weak").length,
+      desk: todayRows.filter((a) => a.markedByAdmin).length,
     };
   }, [attendance, activeDuties, today]);
+
+  const liveDuties = useMemo(() => {
+    const q = dutyQuery.trim().toLowerCase();
+    return activeDuties.filter((b) => {
+      const nurse = staff.find((s) => s.id === b.assignedStaffId);
+      const progress = dutyProgress(attendance, b.id, today, b.shift);
+      const state = dutyState(progress, b.shift);
+      if (dutyFilter !== "all" && state !== dutyFilter) return false;
+      if (!q) return true;
+      return (
+        b.patientName.toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q) ||
+        (nurse?.name || "").toLowerCase().includes(q) ||
+        (b.address || "").toLowerCase().includes(q) ||
+        (b.area || "").toLowerCase().includes(q)
+      );
+    });
+  }, [activeDuties, attendance, dutyFilter, dutyQuery, staff, today]);
 
   const filteredFeed = useMemo(() => {
     return attendance
@@ -91,12 +162,12 @@ export function AdminAttendanceWorkspace({
         const date = a.dutyDate || a.createdAt.slice(0, 10);
         if (dateFilter && date !== dateFilter) return false;
         const slot = normalizeSlot(a.type);
-        if (slotFilter === "evening" && slot !== "evening" && slot !== "night") return false;
+        if (slotFilter === "night" && slot !== "evening" && slot !== "night") return false;
         if (slotFilter === "morning" && slot !== "morning") return false;
         if (staffFilter !== "all" && a.staffId !== staffFilter) return false;
         const b = bookings.find((x) => x.id === a.bookingId);
         const sName = staffNameById[a.staffId] || "";
-        const q = query.trim().toLowerCase();
+        const q = feedQuery.trim().toLowerCase();
         if (!q) return true;
         return (
           sName.toLowerCase().includes(q) ||
@@ -107,31 +178,29 @@ export function AdminAttendanceWorkspace({
       })
       .slice()
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [attendance, bookings, dateFilter, slotFilter, staffFilter, query, staffNameById]);
+  }, [attendance, bookings, dateFilter, slotFilter, staffFilter, feedQuery, staffNameById]);
 
-  const selected = attendance.find((a) => a.id === selectedId) || filteredFeed[0] || null;
+  const feedPage = usePagedList(filteredFeed, 10);
+  const selected = attendance.find((a) => a.id === selectedId) || null;
 
   const byStaff = useMemo(() => {
     return staff
       .map((s) => {
         const rows = attendance.filter((a) => a.staffId === s.id);
-        const todayP = {
-          morning: rows.some(
-            (a) =>
-              (a.dutyDate || a.createdAt.slice(0, 10)) === today &&
-              normalizeSlot(a.type) === "morning",
-          ),
-          evening: rows.some(
-            (a) =>
-              (a.dutyDate || a.createdAt.slice(0, 10)) === today &&
-              normalizeSlot(a.type) === "evening" || normalizeSlot(a.type) === "night",
-          ),
-        };
+        const todayMorning = rows.some((a) => {
+          const date = a.dutyDate || a.createdAt.slice(0, 10);
+          return date === today && normalizeSlot(a.type) === "morning";
+        });
+        const todayNight = rows.some((a) => {
+          const date = a.dutyDate || a.createdAt.slice(0, 10);
+          const slot = normalizeSlot(a.type);
+          return date === today && (slot === "evening" || slot === "night");
+        });
         return {
           staff: s,
           total: rows.length,
-          todayMorning: todayP.morning,
-          todayEvening: todayP.evening,
+          todayMorning,
+          todayNight,
           weak: rows.filter((a) => a.gpsQuality === "weak").length,
           desk: rows.filter((a) => a.markedByAdmin).length,
           last: rows.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0],
@@ -140,405 +209,652 @@ export function AdminAttendanceWorkspace({
       .sort((a, b) => b.total - a.total);
   }, [staff, attendance, today]);
 
-  const tabs: { key: Tab; label: string }[] = [
-    { key: "today", label: "Live today" },
-    { key: "feed", label: "Check-in feed" },
-    { key: "trail", label: "GPS trail" },
-    { key: "staff", label: "By staff" },
+  const todayMarks = attendance
+    .filter((a) => (a.dutyDate || a.createdAt.slice(0, 10)) === today)
+    .slice()
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  function openInspect(id: string) {
+    setSelectedId(id);
+    setInspectOpen(true);
+  }
+
+  const dutyTabs = [
+    { id: "all", label: "All duties", count: activeDuties.length },
+    {
+      id: "pending",
+      label: "Pending",
+      count: activeDuties.filter((b) => dutyState(dutyProgress(attendance, b.id, today, b.shift), b.shift) === "pending").length,
+    },
+    {
+      id: "progress",
+      label: "In progress",
+      count: activeDuties.filter((b) => dutyState(dutyProgress(attendance, b.id, today, b.shift), b.shift) === "progress").length,
+    },
+    {
+      id: "complete",
+      label: "Complete",
+      count: activeDuties.filter((b) => dutyProgress(attendance, b.id, today, b.shift).complete).length,
+    },
   ];
 
   return (
     <div className="dash-stack">
       <PageHeader
-        eyebrow="Ops control"
-        title="Attendance desk"
-        subtitle="Aaj ka live board, GPS trail, site photos aur staff-wise present pulse — ek advanced desk."
+        eyebrow="Operations"
+        title="Attendance"
+        subtitle={`Live duty board for ${formatDate(today)}. Morning and night marks, GPS, and site photos in one desk.`}
         action={
-          <AttendanceExportBar
-            attendance={attendance}
-            staff={staff}
-            bookings={bookings}
-          />
+          <AttendanceExportBar attendance={attendance} staff={staff} bookings={bookings} />
         }
       />
 
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Today marks" value={String(kpis.todayMarks)} hint={`${kpis.complete} duties complete`} tone="sea" />
-        <Kpi label="Morning done" value={`${kpis.morning}/${activeDuties.length}`} hint="Active duties" tone="ink" />
-        <Kpi label="Night done" value={`${kpis.evening}/${activeDuties.length}`} hint="Salary unlocks on night" tone="mint" />
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+        <Kpi label="Today marks" value={String(kpis.todayMarks)} hint={`${kpis.complete} duties complete`} />
+        <Kpi
+          label="Morning done"
+          value={`${kpis.morning}/${kpis.morningNeed || activeDuties.length}`}
+          hint="Duties that need a morning mark"
+        />
+        <Kpi
+          label="Night done"
+          value={`${kpis.night}/${kpis.nightNeed || activeDuties.length}`}
+          hint="Salary unlocks after night"
+        />
         <Kpi
           label="Alerts"
-          value={String(kpis.weak)}
+          value={String(kpis.weak + kpis.desk)}
           hint={`${kpis.weak} weak GPS · ${kpis.desk} desk marks`}
-          tone="warm"
         />
       </div>
 
-      <div className="flex flex-wrap gap-1.5 rounded-[var(--radius-xl)] border border-[var(--line)] bg-surface/90 p-1.5 shadow-sm backdrop-blur">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={cn(
-              "rounded-[var(--radius-lg)] px-3.5 py-2 text-sm font-semibold transition",
-              tab === t.key
-                ? "bg-primary text-[var(--sidebar-fg)] shadow-sm"
-                : "text-muted hover:bg-paper-2 hover:text-heading",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <FilterTabs
+        tabs={[
+          { id: "today", label: "Live today", count: activeDuties.length },
+          { id: "feed", label: "Check-ins", count: attendance.length },
+          { id: "trail", label: "GPS trail" },
+          { id: "staff", label: "By staff", count: staff.length },
+        ]}
+        value={tab}
+        onChange={(id) => setTab(id as Tab)}
+      />
 
       {tab === "today" ? (
-        <div className="space-y-2">
-          <div className="soft-panel overflow-hidden rounded-[1.75rem]">
-            <div className="border-b border-[var(--line)] bg-[var(--sidebar-bg)] px-3 py-2 text-[var(--sidebar-fg)] md:px-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--sidebar-fg-faint)]">
-                Live duty board · {today}
-              </p>
-              <h2 className="font-display mt-1 text-3xl">Who is present today</h2>
-              <p className="mt-2 text-sm text-[var(--sidebar-fg-muted)]">
-                Morning + night dono green = duty complete. Missing slots red/amber me dikhte hain.
-              </p>
+        <div className="space-y-3">
+          <section className="soft-panel space-y-3 rounded-[var(--radius-2xl)] p-3">
+            <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
+                  Live duty board
+                </p>
+                <h2 className="font-display text-2xl text-heading">Who is present today</h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  Morning and night both marked means the duty is complete.
+                </p>
+              </div>
+              <ViewToggle
+                value={layout}
+                onChange={setLayout}
+                options={[
+                  { id: "list", label: "List view", icon: List },
+                  { id: "grid", label: "Grid view", icon: LayoutGrid },
+                ]}
+              />
             </div>
-            <div className="p-4 md:p-3">
-              {activeDuties.length === 0 ? (
-                <EmptyState
-                  icon={<Users className="h-5 w-5" />}
-                  title="No active duties"
-                  description="No active / assigned duties right now."
-                  className="py-3"
-                />
-              ) : (
-                <div className="grid gap-2 lg:grid-cols-2">
-                  {activeDuties.map((b) => {
-                    const p = dutyProgress(attendance, b.id, today, b.shift);
-                    const nurse = staff.find((s) => s.id === b.assignedStaffId);
-                    return (
-                      <article
-                        key={b.id}
-                        className="rounded-2xl border border-[var(--line)] bg-surface p-4 transition hover:shadow-md"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-name text-lg">{b.patientName}</p>
-                            <p className="mt-0.5 text-sm text-ink-soft">
-                              {nurse?.name || "Unassigned"} · {b.id}
-                            </p>
-                            <p className="mt-1 text-xs text-ink-soft">{b.address}</p>
-                          </div>
-                          <span
-                            className={cn(
-                              "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase",
-                              p.complete
-                                ? "bg-[var(--success-soft)] text-mint"
-                                : p.morningDone
-                                  ? "bg-[var(--warning-soft)] text-warning"
-                                  : "bg-[var(--danger-soft)] text-danger",
-                            )}
-                          >
-                            {p.complete ? "Complete" : p.morningDone ? "Night left" : "Pending"}
-                          </span>
-                        </div>
-                        <div className="mt-1.5 grid grid-cols-2 gap-2">
-                          <SlotChip
-                            icon={<Sun className="h-3.5 w-3.5" />}
-                            label="Morning"
-                            done={p.morningDone}
-                            time={
-                              p.morning
-                                ? new Date(p.morning.createdAt).toLocaleTimeString("en-IN", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })
-                                : undefined
-                            }
-                          />
-                          <SlotChip
-                            icon={<Moon className="h-3.5 w-3.5" />}
-                            label="Night"
-                            done={p.eveningDone}
-                            time={
-                              p.evening
-                                ? new Date(p.evening.createdAt).toLocaleTimeString("en-IN", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })
-                                : undefined
-                            }
-                          />
-                        </div>
-                        {p.complete ? (
-                          <p className="mt-3 text-xs font-medium text-mint">
-                            Salary unlocked ·{" "}
-                            {formatCurrency(b.staffPayPerShift || nurse?.salaryPerShift || 700)}
-                          </p>
-                        ) : null}
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
 
-          <div className="soft-panel rounded-[1.5rem] p-2.5 md:p-3">
-            <h3 className="font-display text-2xl">Latest check-ins today</h3>
-            <div className="mt-1.5 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-              {attendance
-                .filter((a) => (a.dutyDate || a.createdAt.slice(0, 10)) === today)
-                .slice(0, 6)
-                .map((a) => (
-                  <CheckInCard
-                    key={a.id}
-                    a={a}
-                    staffName={staffNameById[a.staffId]}
-                    booking={bookings.find((b) => b.id === a.bookingId)}
-                    active={false}
-                    onClick={() => {
-                      setSelectedId(a.id);
-                      setTab("feed");
-                    }}
+            <FilterTabs
+              tabs={dutyTabs}
+              value={dutyFilter}
+              onChange={(id) => setDutyFilter(id as DutyFilter)}
+            />
+
+            <label className="relative block">
+              <span className="sr-only">Search duties</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
+              <input
+                className="field field-with-icon"
+                placeholder="Search patient, staff, booking, area…"
+                value={dutyQuery}
+                onChange={(e) => setDutyQuery(e.target.value)}
+              />
+            </label>
+
+            {activeDuties.length === 0 ? (
+              <EmptyState
+                icon={<Users className="h-5 w-5" />}
+                title="No active duties"
+                description="Assigned and active duties will appear on this board."
+              />
+            ) : liveDuties.length === 0 ? (
+              <EmptyState
+                icon={<Search className="h-5 w-5" />}
+                title="No duties match"
+                description="Try another search or status filter."
+              />
+            ) : layout === "list" ? (
+              <div className="overflow-hidden rounded-2xl border border-[var(--line)]">
+                <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_minmax(10rem,1fr)_7rem] gap-3 border-b border-[var(--line)] bg-paper-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted lg:grid">
+                  <span>Duty</span>
+                  <span>Staff</span>
+                  <span>Shift</span>
+                  <span>Slots</span>
+                  <span>Status</span>
+                </div>
+                <ul>
+                  {liveDuties.map((b) => (
+                    <DutyRow
+                      key={b.id}
+                      booking={b}
+                      staff={staff.find((s) => s.id === b.assignedStaffId)}
+                      attendance={attendance}
+                      today={today}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div className="grid gap-2 md:grid-cols-2">
+                {liveDuties.map((b) => (
+                  <DutyCard
+                    key={b.id}
+                    booking={b}
+                    staff={staff.find((s) => s.id === b.assignedStaffId)}
+                    attendance={attendance}
+                    today={today}
                   />
                 ))}
-              {attendance.filter((a) => (a.dutyDate || a.createdAt.slice(0, 10)) === today)
-                .length === 0 ? (
-                <div className="md:col-span-2 xl:col-span-3">
-                  <EmptyState
-                    icon={<CalendarDays className="h-5 w-5" />}
-                    title="No presents today"
-                    description="Aaj abhi koi present nahi laga."
-                    className="py-3"
-                  />
-                </div>
-              ) : null}
+              </div>
+            )}
+          </section>
+
+          <section className="soft-panel rounded-[var(--radius-2xl)] p-3">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-xl text-heading">Latest check-ins today</h3>
+                <p className="text-sm text-muted">Open a row to inspect GPS and the site photo.</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  setFeedQuery("");
+                  setStaffFilter("all");
+                  setSlotFilter("all");
+                  setDateFilter(today);
+                  setTab("feed");
+                }}
+              >
+                View all
+              </button>
             </div>
-          </div>
+            {todayMarks.length === 0 ? (
+              <EmptyState
+                icon={<CalendarDays className="h-5 w-5" />}
+                title="No presents today"
+                description="Check-ins will land here as soon as staff mark present."
+              />
+            ) : (
+              <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)]">
+                {todayMarks.slice(0, 8).map((a) => (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      onClick={() => openInspect(a.id)}
+                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-paper-2"
+                    >
+                      <PhotoThumb src={a.photoUrl} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-heading">
+                          {staffNameById[a.staffId] || a.staffId}
+                        </p>
+                        <p className="truncate text-xs text-muted">
+                          {bookings.find((b) => b.id === a.bookingId)?.patientName || a.bookingId} ·{" "}
+                          {slotLabel(a.type)}
+                        </p>
+                      </div>
+                      <div className="hidden text-right sm:block">
+                        <p className="text-xs font-medium text-heading">{formatDateTime(a.createdAt)}</p>
+                        <p className="text-[11px] text-muted">{formatDistance(a.distanceMeters)}</p>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       ) : null}
 
       {tab === "feed" ? (
-        <div className="grid gap-2 xl:grid-cols-[1.1fr_0.9fr]">
-          <section className="soft-panel flex max-h-[calc(100vh-9rem)] flex-col overflow-hidden rounded-[1.75rem]">
-            <div className="border-b border-[var(--line)] p-2 md:p-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative min-w-[10rem] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
-                  <input
-                    className="field field-with-icon"
-                    placeholder="Search staff, patient, booking…"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </div>
-                <input
-                  className="field w-auto"
-                  type="date"
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {(["all", "morning", "evening"] as const).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setSlotFilter(s)}
-                    className={cn(
-                      "rounded-full px-3 py-1 text-xs font-semibold capitalize transition",
-                      slotFilter === s ? "bg-ink text-[var(--sidebar-fg)]" : "bg-paper-2 text-ink-soft",
-                    )}
-                  >
-                    {s === "evening" ? "Night" : s === "morning" ? "Morning" : "All"}
-                  </button>
-                ))}
-                <select
-                  className="field ml-auto w-auto min-w-[9rem] py-1.5 text-xs"
-                  value={staffFilter}
-                  onChange={(e) => setStaffFilter(e.target.value)}
-                >
-                  <option value="all">All staff</option>
-                  {staff.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="flex-1 space-y-2 overflow-y-auto p-2 md:p-2.5">
-              {filteredFeed.length === 0 ? (
-                <EmptyState
-                  icon={<Search className="h-5 w-5" />}
-                  title="No check-ins match"
-                  description="Try another date, slot, or staff filter."
-                  className="py-3"
-                />
-              ) : (
-                filteredFeed.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => setSelectedId(a.id)}
-                    className="w-full text-left"
-                  >
-                    <CheckInCard
-                      a={a}
-                      staffName={staffNameById[a.staffId]}
-                      booking={bookings.find((b) => b.id === a.bookingId)}
-                      active={selected?.id === a.id}
-                      compact
-                    />
-                  </button>
-                ))
-              )}
-            </div>
-          </section>
+        <section className="soft-panel space-y-3 rounded-[var(--radius-2xl)] p-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
+              Check-in ledger
+            </p>
+            <h2 className="font-display text-2xl text-heading">All attendance marks</h2>
+            <p className="mt-0.5 text-sm text-muted">
+              Search, date, staff, and morning or night. Open a row for GPS and the site photo.
+            </p>
+          </div>
+          <div className="grid gap-2 lg:grid-cols-[1fr_auto_auto]">
+            <label className="relative block">
+              <span className="sr-only">Search check-ins</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
+              <input
+                className="field field-with-icon"
+                placeholder="Search staff, patient, booking…"
+                value={feedQuery}
+                onChange={(e) => {
+                  setFeedQuery(e.target.value);
+                  feedPage.resetPage();
+                }}
+              />
+            </label>
+            <input
+              className="field"
+              type="date"
+              value={dateFilter}
+              onChange={(e) => {
+                setDateFilter(e.target.value);
+                feedPage.resetPage();
+              }}
+            />
+            <select
+              className="field"
+              value={staffFilter}
+              onChange={(e) => {
+                setStaffFilter(e.target.value);
+                feedPage.resetPage();
+              }}
+            >
+              <option value="all">All staff</option>
+              {staff.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={cn("btn btn-sm", dateFilter === "" ? "btn-primary" : "btn-outline")}
+              onClick={() => {
+                setDateFilter("");
+                feedPage.resetPage();
+              }}
+            >
+              All dates
+            </button>
+            <button
+              type="button"
+              className={cn("btn btn-sm", dateFilter === today ? "btn-primary" : "btn-outline")}
+              onClick={() => {
+                setDateFilter(today);
+                feedPage.resetPage();
+              }}
+            >
+              Today
+            </button>
+          </div>
+          <FilterTabs
+            tabs={[
+              { id: "all", label: "All slots" },
+              { id: "morning", label: "Morning" },
+              { id: "night", label: "Night" },
+            ]}
+            value={slotFilter}
+            onChange={(id) => {
+              setSlotFilter(id as "all" | "morning" | "night");
+              feedPage.resetPage();
+            }}
+          />
 
-          <section className="soft-panel h-fit rounded-[1.75rem] p-2.5 md:p-3 xl:sticky xl:top-4">
-            {!selected ? (
-              <EmptyState
-                icon={<Navigation className="h-5 w-5" />}
-                title="Select a check-in"
-                description="Pick a row from the feed to inspect GPS and site photo."
-                className="py-3"
+          {filteredFeed.length === 0 ? (
+            <EmptyState
+              icon={<Search className="h-5 w-5" />}
+              title="No check-ins match"
+              description="Try another date, slot, or staff filter."
+            />
+          ) : (
+            <>
+              <div className="overflow-hidden rounded-2xl border border-[var(--line)]">
+                <div className="hidden grid-cols-[3.5rem_minmax(0,1.1fr)_minmax(0,1fr)_6rem_8rem_6rem_6rem] gap-3 border-b border-[var(--line)] bg-paper-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted lg:grid">
+                  <span>Photo</span>
+                  <span>Staff</span>
+                  <span>Patient</span>
+                  <span>Slot</span>
+                  <span>Time</span>
+                  <span>GPS</span>
+                  <span>Flags</span>
+                </div>
+                <ul>
+                  {feedPage.rows.map((a) => {
+                    const booking = bookings.find((b) => b.id === a.bookingId);
+                    return (
+                      <li key={a.id} className="border-b border-[var(--line)] last:border-0">
+                        <button
+                          type="button"
+                          onClick={() => openInspect(a.id)}
+                          className="grid w-full gap-2 px-3 py-3 text-left transition hover:bg-paper-2 lg:grid-cols-[3.5rem_minmax(0,1.1fr)_minmax(0,1fr)_6rem_8rem_6rem_6rem] lg:items-center lg:gap-3 lg:px-4"
+                        >
+                          <PhotoThumb src={a.photoUrl} />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-heading">
+                              {staffNameById[a.staffId] || a.staffId}
+                            </p>
+                            <p className="truncate text-xs text-muted lg:hidden">
+                              {booking?.patientName || a.bookingId}
+                            </p>
+                          </div>
+                          <p className="hidden truncate text-sm text-heading lg:block">
+                            {booking?.patientName || a.bookingId}
+                          </p>
+                          <SlotBadge type={a.type} />
+                          <p className="text-xs text-muted">{formatDateTime(a.createdAt)}</p>
+                          <p className="text-xs text-heading">{formatDistance(a.distanceMeters)}</p>
+                          <div className="flex flex-wrap gap-1">
+                            {a.markedByAdmin ? <Flag tone="warn">Desk</Flag> : null}
+                            {a.gpsQuality === "weak" ? <Flag tone="danger">Weak GPS</Flag> : null}
+                            {!a.markedByAdmin && a.gpsQuality !== "weak" ? (
+                              <span className="text-xs text-muted">On site</span>
+                            ) : null}
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              <Pagination
+                page={feedPage.page}
+                pageCount={feedPage.pageCount}
+                total={attendance.length}
+                filteredCount={filteredFeed.length}
+                pageSize={feedPage.pageSize}
+                onPageChange={feedPage.setPage}
+                onPageSizeChange={feedPage.setPageSize}
+                noun="check-ins"
               />
-            ) : (
-              <InspectPane
-                a={selected}
-                staffName={staffNameById[selected.staffId]}
-                booking={bookings.find((b) => b.id === selected.bookingId)}
-              />
-            )}
-          </section>
-        </div>
+            </>
+          )}
+        </section>
       ) : null}
 
       {tab === "trail" ? (
-        <div className="soft-panel rounded-[1.75rem] p-2.5 md:p-3">
-          <div className="mb-1.5 flex items-start gap-2">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-sea/10 text-sea">
+        <section className="soft-panel rounded-[var(--radius-2xl)] p-3">
+          <div className="mb-3 flex items-start gap-3">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--info-soft)] text-sea">
               <Navigation className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-display text-2xl">GPS trail map</h2>
-              <p className="mt-1 text-sm text-ink-soft">
-                Booking-wise path — geofence ring, morning/night dots, jump review.
+              <h2 className="font-display text-2xl text-heading">GPS trail</h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Booking path, geofence ring, and morning or night pins.
               </p>
             </div>
           </div>
           {kpis.weak > 0 ? (
-            <p className="mb-1.5 flex items-center gap-2 rounded-2xl bg-[var(--warning-soft)] px-4 py-3 text-sm text-warning">
+            <p className="mb-3 flex items-center gap-2 rounded-2xl bg-[var(--warning-soft)] px-4 py-3 text-sm text-warning">
               <ShieldAlert className="h-4 w-4 shrink-0" />
-              {kpis.weak} check-in(s) with weak GPS — trail pe carefully review karo.
+              {kpis.weak} check-in{kpis.weak === 1 ? "" : "s"} today with weak GPS. Review the trail before payroll.
             </p>
           ) : null}
-          <GpsTrailMap
-            attendance={attendance}
-            bookings={bookings}
-            staffNameById={staffNameById}
-          />
-        </div>
+          <GpsTrailMap attendance={attendance} bookings={bookings} staffNameById={staffNameById} />
+        </section>
       ) : null}
 
       {tab === "staff" ? (
-        <div className="soft-panel rounded-[1.75rem] p-2.5 md:p-3">
-          <div className="mb-2 flex items-start gap-2">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-mint/10 text-mint">
-              <Users className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="font-display text-2xl">Staff presence summary</h2>
-              <p className="mt-1 text-sm text-ink-soft">
-                Har staff ke aaj ke slots + total marks + weak GPS / desk marks.
-              </p>
-            </div>
+        <section className="soft-panel rounded-[var(--radius-2xl)] p-3">
+          <div className="mb-3">
+            <h2 className="font-display text-2xl text-heading">Staff presence</h2>
+            <p className="mt-0.5 text-sm text-muted">
+              Today’s slots, total marks, and the last check-in for each person.
+            </p>
           </div>
           {staff.length === 0 ? (
             <EmptyState
               icon={<Users className="h-5 w-5" />}
               title="No staff yet"
               description="Add staff to see presence summaries here."
-              className="py-3"
             />
           ) : (
-          <div className="grid gap-2 md:grid-cols-2">
-            {byStaff.map((row) => (
-              <article
-                key={row.staff.id}
-                className="rounded-2xl border border-[var(--line)] bg-surface p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-name text-lg">{row.staff.name}</p>
-                    <p className="text-sm text-ink-soft">
-                      {row.staff.role} · {row.staff.area}
+            <div className="overflow-hidden rounded-2xl border border-[var(--line)]">
+              <div className="hidden grid-cols-[minmax(0,1.3fr)_7rem_7rem_6rem_minmax(0,1fr)] gap-3 border-b border-[var(--line)] bg-paper-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted lg:grid">
+                <span>Staff</span>
+                <span>Morning</span>
+                <span>Night</span>
+                <span>Marks</span>
+                <span>Last check-in</span>
+              </div>
+              <ul>
+                {byStaff.map((row) => (
+                  <li
+                    key={row.staff.id}
+                    className="grid gap-2 border-b border-[var(--line)] px-3 py-3 last:border-0 lg:grid-cols-[minmax(0,1.3fr)_7rem_7rem_6rem_minmax(0,1fr)] lg:items-center lg:gap-3 lg:px-4"
+                  >
+                    <div className="min-w-0">
+                      <Link
+                        href={`/dashboard/admin/staff/${row.staff.id}`}
+                        className="truncate text-sm font-semibold text-heading hover:text-primary"
+                      >
+                        {row.staff.name}
+                      </Link>
+                      <p className="truncate text-xs text-muted">
+                        {row.staff.role} · {row.staff.area}
+                      </p>
+                    </div>
+                    <SlotPill done={row.todayMorning} label={row.todayMorning ? "Done" : "Missing"} />
+                    <SlotPill done={row.todayNight} label={row.todayNight ? "Done" : "Missing"} />
+                    <p className="text-sm font-medium text-heading">{row.total}</p>
+                    <p className="text-xs text-muted">
+                      {row.last ? formatDateTime(row.last.createdAt) : "No marks yet"}
+                      {row.weak ? ` · ${row.weak} weak GPS` : ""}
+                      {row.desk ? ` · ${row.desk} desk` : ""}
                     </p>
-                  </div>
-                  <span className="rounded-full bg-paper-2 px-2.5 py-1 text-[10px] font-semibold uppercase text-ink-soft">
-                    {row.total} marks
-                  </span>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <SlotChip
-                    icon={<Sun className="h-3.5 w-3.5" />}
-                    label="Today morning"
-                    done={row.todayMorning}
-                  />
-                  <SlotChip
-                    icon={<Moon className="h-3.5 w-3.5" />}
-                    label="Today night"
-                    done={row.todayEvening}
-                  />
-                </div>
-                <p className="mt-3 text-xs text-ink-soft">
-                  {row.weak ? `${row.weak} weak GPS · ` : ""}
-                  {row.desk ? `${row.desk} desk · ` : ""}
-                  Last: {row.last ? formatDateTime(row.last.createdAt) : "—"}
-                </p>
-              </article>
-            ))}
-          </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-        </div>
+        </section>
       ) : null}
+
+      <Drawer
+        open={inspectOpen && Boolean(selected)}
+        title={selected ? staffNameById[selected.staffId] || "Check-in" : "Check-in"}
+        description={selected ? `${slotLabel(selected.type)} · ${selected.bookingId}` : undefined}
+        onClose={() => setInspectOpen(false)}
+        wide
+      >
+        {selected ? (
+          <InspectPane
+            a={selected}
+            staffName={staffNameById[selected.staffId]}
+            booking={bookings.find((b) => b.id === selected.bookingId)}
+          />
+        ) : null}
+      </Drawer>
     </div>
   );
 }
 
-function Kpi({
-  label,
-  value,
-  hint,
-  tone,
+function DutyRow({
+  booking,
+  staff,
+  attendance,
+  today,
 }: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: "sea" | "mint" | "ink" | "warm";
+  booking: Booking;
+  staff?: Staff;
+  attendance: Attendance[];
+  today: string;
 }) {
-  const bar =
-    tone === "sea"
-      ? "from-sea/15 to-transparent"
-      : tone === "mint"
-        ? "from-mint/15 to-transparent"
-        : tone === "warm"
-          ? "from-amber-400/15 to-transparent"
-          : "from-ink/10 to-transparent";
+  const progress = dutyProgress(attendance, booking.id, today, booking.shift);
+  const state = dutyState(progress, booking.shift);
+
   return (
-    <div className="soft-panel relative overflow-hidden rounded-2xl p-2.5">
-      <div className={cn("pointer-events-none absolute inset-0 bg-gradient-to-br", bar)} />
-      <div className="relative">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-soft">
-          {label}
+    <li className="grid gap-2 border-b border-[var(--line)] px-3 py-3 last:border-0 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_minmax(10rem,1fr)_7rem] lg:items-center lg:gap-3 lg:px-4">
+      <div className="min-w-0">
+        <Link
+          href={`/dashboard/admin/bookings/${booking.id}`}
+          className="block truncate text-sm font-semibold text-heading hover:text-primary"
+        >
+          {booking.patientName}
+        </Link>
+        <p className="truncate text-xs text-muted">
+          <Link href={`/dashboard/admin/bookings/${booking.id}`} className="hover:text-primary">
+            {booking.id}
+          </Link>{" "}
+          · {booking.address}
         </p>
-        <p className="font-display mt-2 text-3xl tracking-[-0.03em]">{value}</p>
-        <p className="mt-1 text-xs text-ink-soft">{hint}</p>
       </div>
+      <div className="min-w-0">
+        {staff ? (
+          <Link
+            href={`/dashboard/admin/staff/${staff.id}`}
+            className="truncate text-sm font-medium text-heading hover:text-primary"
+          >
+            {staff.name}
+          </Link>
+        ) : (
+          <p className="text-sm text-muted">Unassigned</p>
+        )}
+      </div>
+      <p className="text-xs font-medium text-heading">{booking.shift}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {dutySlots(booking.shift).map((slot) => {
+          const done =
+            slot.key === "morning"
+              ? progress.morningDone
+              : slot.key === "visit"
+                ? progress.complete
+                : progress.eveningDone;
+          const time =
+            slot.key === "morning"
+              ? markTime(progress.morning?.createdAt)
+              : markTime(progress.evening?.createdAt);
+          return (
+            <SlotPill
+              key={slot.key}
+              done={done}
+              label={`${slot.label} · ${done ? time || "Done" : "Missing"}`}
+            />
+          );
+        })}
+      </div>
+      <StatusBadge state={state} />
+    </li>
+  );
+}
+
+function DutyCard({
+  booking,
+  staff,
+  attendance,
+  today,
+}: {
+  booking: Booking;
+  staff?: Staff;
+  attendance: Attendance[];
+  today: string;
+}) {
+  const progress = dutyProgress(attendance, booking.id, today, booking.shift);
+  const state = dutyState(progress, booking.shift);
+  return (
+    <article className="rounded-2xl border border-[var(--line)] bg-surface p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link
+            href={`/dashboard/admin/bookings/${booking.id}`}
+            className="block truncate text-base font-semibold text-heading hover:text-primary"
+          >
+            {booking.patientName}
+          </Link>
+          <p className="mt-0.5 truncate text-sm text-muted">
+            {staff ? (
+              <Link href={`/dashboard/admin/staff/${staff.id}`} className="hover:text-primary">
+                {staff.name}
+              </Link>
+            ) : (
+              "Unassigned"
+            )}{" "}
+            ·{" "}
+            <Link href={`/dashboard/admin/bookings/${booking.id}`} className="hover:text-primary">
+              {booking.id}
+            </Link>
+          </p>
+          <p className="mt-1 truncate text-xs text-muted">{booking.address}</p>
+        </div>
+        <StatusBadge state={state} />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {dutySlots(booking.shift).map((slot) => {
+          const done =
+            slot.key === "morning"
+              ? progress.morningDone
+              : slot.key === "visit"
+                ? progress.complete
+                : progress.eveningDone;
+          const time =
+            slot.key === "morning"
+              ? markTime(progress.morning?.createdAt)
+              : markTime(progress.evening?.createdAt);
+          return (
+            <SlotChip
+              key={slot.key}
+              icon={slot.key === "morning" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              label={slot.label}
+              done={done}
+              time={time}
+            />
+          );
+        })}
+      </div>
+      {progress.complete ? (
+        <p className="mt-3 text-xs font-medium text-mint">
+          Salary unlocked · {formatCurrency(booking.staffPayPerShift || staff?.salaryPerShift || 700)}
+        </p>
+      ) : null}
+    </article>
+  );
+}
+
+function Kpi({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="soft-panel rounded-2xl p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-soft">{label}</p>
+      <p className="font-display mt-2 text-3xl tracking-[-0.03em]">{value}</p>
+      <p className="mt-1 text-xs text-ink-soft">{hint}</p>
     </div>
+  );
+}
+
+function StatusBadge({ state }: { state: "pending" | "progress" | "complete" }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase",
+        state === "complete" && "bg-[var(--success-soft)] text-mint",
+        state === "progress" && "bg-[var(--warning-soft)] text-warning",
+        state === "pending" && "bg-[var(--danger-soft)] text-danger",
+      )}
+    >
+      {state === "complete" ? "Complete" : state === "progress" ? "Night left" : "Pending"}
+    </span>
+  );
+}
+
+function SlotPill({ done, label }: { done: boolean; label: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex w-fit rounded-full px-2 py-1 text-[11px] font-semibold",
+        done ? "bg-[var(--success-soft)] text-mint" : "bg-paper-2 text-muted",
+      )}
+    >
+      {label}
+    </span>
   );
 }
 
@@ -571,85 +887,38 @@ function SlotChip({
   );
 }
 
-function CheckInCard({
-  a,
-  staffName,
-  booking,
-  active,
-  compact,
-  onClick,
-}: {
-  a: Attendance;
-  staffName?: string;
-  booking?: Booking;
-  active?: boolean;
-  compact?: boolean;
-  onClick?: () => void;
-}) {
-  const slot = slotLabel(a.type);
+function SlotBadge({ type }: { type: Attendance["type"] }) {
+  const label = slotLabel(type);
   return (
-    <article
-      onClick={onClick}
+    <span
       className={cn(
-        "overflow-hidden rounded-2xl border transition",
-        active
-          ? "border-sea/40 ring-2 ring-sea/15 shadow-sm"
-          : "border-[var(--line)] bg-surface hover:shadow-md",
-        onClick && "cursor-pointer",
+        "inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+        label === "Morning" ? "bg-[var(--info-soft)] text-sea" : "bg-[var(--success-soft)] text-mint",
       )}
     >
-      <div className={cn("grid", compact ? "grid-cols-[4.5rem_1fr]" : "sm:grid-cols-[1fr]")}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={a.photoUrl}
-          alt=""
-          className={cn(
-            "object-cover",
-            compact ? "h-full min-h-[4.5rem] w-full" : "h-40 w-full",
-          )}
-        />
-        <div className={cn("p-3", !compact && "p-4")}>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
-                slot === "morning"
-                  ? "bg-[var(--info-soft)] text-sea"
-                  : "bg-[var(--success-soft)] text-mint",
-              )}
-            >
-              {slot === "morning" ? <Sun className="h-3 w-3" /> : <Moon className="h-3 w-3" />}
-              {slot}
-            </span>
-            {a.markedByAdmin ? (
-              <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-semibold text-warning">
-                Desk
-              </span>
-            ) : null}
-            {a.gpsQuality === "weak" ? (
-              <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[10px] font-semibold text-danger">
-                Weak GPS
-              </span>
-            ) : null}
-          </div>
-          <p className={cn("font-name mt-1.5", compact ? "text-sm" : "text-base")}>
-            {staffName || a.staffId}
-          </p>
-          <p className="mt-0.5 truncate text-xs text-ink-soft">
-            {booking?.patientName || a.bookingId}
-          </p>
-          {!compact ? (
-            <p className="mt-2 text-xs text-ink-soft">
-              {formatDateTime(a.createdAt)} · {formatDistance(a.distanceMeters)}
-            </p>
-          ) : (
-            <p className="mt-1 text-[10px] text-ink-soft">
-              {formatDateTime(a.createdAt)} · {formatDistance(a.distanceMeters)}
-            </p>
-          )}
-        </div>
-      </div>
-    </article>
+      {label === "Morning" ? <Sun className="h-3 w-3" /> : <Moon className="h-3 w-3" />}
+      {label}
+    </span>
+  );
+}
+
+function Flag({ tone, children }: { tone: "warn" | "danger"; children: React.ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+        tone === "warn" ? "bg-[var(--warning-soft)] text-warning" : "bg-[var(--danger-soft)] text-danger",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function PhotoThumb({ src }: { src: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" className="h-12 w-12 rounded-xl object-cover ring-1 ring-[var(--line)]" />
   );
 }
 
@@ -662,7 +931,6 @@ function InspectPane({
   staffName?: string;
   booking?: Booking;
 }) {
-  const slot = slotLabel(a.type);
   return (
     <div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -671,17 +939,8 @@ function InspectPane({
         alt="Site"
         className="h-56 w-full rounded-2xl object-cover ring-1 ring-[var(--line)]"
       />
-      <div className="mt-1.5 flex flex-wrap gap-2">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase",
-            slot === "morning"
-              ? "bg-[var(--info-soft)] text-sea"
-              : "bg-[var(--success-soft)] text-mint",
-          )}
-        >
-          {slot}
-        </span>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <SlotBadge type={a.type} />
         {a.punctualityStatus ? (
           <span
             className={cn(
@@ -696,49 +955,60 @@ function InspectPane({
             {typeof a.salaryMultiplier === "number" ? ` · ×${a.salaryMultiplier}` : ""}
           </span>
         ) : null}
-        {a.withinGeofence ? (
-          <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-[11px] font-semibold text-mint">
-            Inside geofence
-          </span>
-        ) : (
-          <span className="rounded-full bg-[var(--danger-soft)] px-2.5 py-1 text-[11px] font-semibold text-danger">
-            Outside
-          </span>
-        )}
+        <span
+          className={cn(
+            "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+            a.withinGeofence
+              ? "bg-[var(--success-soft)] text-mint"
+              : "bg-[var(--danger-soft)] text-danger",
+          )}
+        >
+          {a.withinGeofence ? "Inside geofence" : "Outside"}
+        </span>
         {a.gpsQuality ? (
           <span className="rounded-full bg-paper-2 px-2.5 py-1 text-[11px] font-semibold text-ink-soft">
             GPS {a.gpsQuality}
           </span>
         ) : null}
       </div>
-      <h3 className="font-name mt-1.5 text-2xl">{staffName || a.staffId}</h3>
-      <p className="mt-1 text-sm text-ink-soft">
+      <p className="mt-3 text-sm text-muted">
         {booking?.patientName} · {a.bookingId}
       </p>
-      <p className="mt-1 text-sm text-ink-soft">{booking?.address}</p>
+      <p className="mt-1 text-sm text-muted">{booking?.address}</p>
+      <div className="mt-2 flex flex-wrap gap-3">
+        {booking ? (
+          <Link
+            href={`/dashboard/admin/bookings/${booking.id}`}
+            className="inline-flex text-sm font-semibold text-primary"
+          >
+            Open booking page
+          </Link>
+        ) : null}
+        {staffName ? (
+          <Link
+            href={`/dashboard/admin/staff/${a.staffId}`}
+            className="inline-flex text-sm font-semibold text-primary"
+          >
+            Open staff profile
+          </Link>
+        ) : null}
+      </div>
 
-      <dl className="mt-2 space-y-1.5 text-sm">
+      <dl className="mt-3 space-y-1.5 text-sm">
         <Row label="When" value={formatDateTime(a.createdAt)} />
         <Row label="Duty date" value={a.dutyDate || a.createdAt.slice(0, 10)} />
         <Row label="Distance" value={formatDistance(a.distanceMeters)} />
-        <Row
-          label="Coords"
-          value={`${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}`}
-        />
-        <Row
-          label="Accuracy"
-          value={a.accuracy != null ? `±${Math.round(a.accuracy)} m` : "—"}
-        />
+        <Row label="Coords" value={`${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}`} />
+        <Row label="Accuracy" value={a.accuracy != null ? `±${Math.round(a.accuracy)} m` : "—"} />
         <Row label="Source" value={a.markedByAdmin ? "Admin desk" : "Staff app"} />
         {a.adminNote ? <Row label="Note" value={a.adminNote} /> : null}
-        {booking?.sitePin ? <Row label="Site PIN" value="Protected" /> : null}
       </dl>
 
       <a
         href={`https://www.google.com/maps?q=${a.lat},${a.lng}`}
         target="_blank"
         rel="noreferrer"
-        className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-sea px-4 py-3 text-sm font-semibold text-[var(--sidebar-fg)]"
+        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-sea px-4 py-3 text-sm font-semibold text-[var(--sidebar-fg)]"
       >
         <MapPin className="h-4 w-4" /> Open in Maps
       </a>
@@ -754,4 +1024,3 @@ function Row({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-

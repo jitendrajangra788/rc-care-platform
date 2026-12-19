@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Search } from "lucide-react";
 import type { SalaryPayout, Staff } from "@/lib/types";
 import { formatINR } from "@/lib/utils";
@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Panel, StatCard } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 type StaffPay = Pick<
   Staff,
@@ -23,7 +24,6 @@ export function PayrollPanel({
   payouts: SalaryPayout[];
   staff: StaffPay[];
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | "earned" | "paid">("all");
@@ -62,7 +62,7 @@ export function PayrollPanel({
       return;
     }
     toast.success("Salary marked paid successfully");
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (
@@ -91,7 +91,11 @@ export function PayrollPanel({
               <tbody>
                 {staff.map((s) => (
                   <tr key={s.id} className="border-t border-[var(--line)]">
-                    <td className="font-name px-4 py-3.5 text-heading">{s.name}</td>
+                    <td className="font-name px-4 py-3.5 text-heading">
+                      <Link href={`/dashboard/admin/staff/${s.id}`} className="hover:text-primary">
+                        {s.name}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3.5 capitalize">{s.role}</td>
                     <td className="px-4 py-3.5">{formatINR(s.salaryMonthly || 0)}</td>
                     <td className="px-4 py-3.5 font-semibold text-heading">
@@ -147,13 +151,18 @@ export function PayrollPanel({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-xl)] border border-[var(--line)] bg-surface px-4 py-2"
                 >
                   <div>
-                    <p className="font-name text-heading">{member?.name || p.staffId}</p>
+                    <Link href={`/dashboard/admin/payroll/payout/${p.id}`} className="font-name text-heading hover:text-primary">
+                      {member?.name || p.staffId}
+                    </Link>
                     <p className="mt-1 text-sm text-muted">
                       {p.patientName} · {p.bookingId} · {p.dutyDate}
                     </p>
                     <p className="mt-1 text-sm font-semibold text-heading">{formatINR(p.amount)}</p>
                   </div>
                   <div className="flex items-center gap-2">
+                    <Link href={`/dashboard/admin/payroll/payout/${p.id}`} className="btn btn-outline btn-sm">
+                      Open
+                    </Link>
                     <Badge tone={p.status === "paid" ? "success" : "warning"}>{p.status}</Badge>
                     {p.status === "earned" ? (
                       <Button

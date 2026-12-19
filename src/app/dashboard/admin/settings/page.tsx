@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { SettingsForm } from "@/components/dashboard/SettingsForm";
 import { Alert } from "@/components/ui/Alert";
+import { SectionNav, systemNav } from "@/components/dashboard/DeskUi";
 
 export default async function AdminSettingsPage() {
   await requireOps();
@@ -18,6 +19,7 @@ export default async function AdminSettingsPage() {
         title="Settings"
         subtitle="Org profile, logo, email, phone — used on invoices and printed bills."
       />
+      <SectionNav label="System" items={systemNav} />
       {store.durable ? (
         <Alert tone="success" title="Database storage is durable">
           Mode: {store.mode}

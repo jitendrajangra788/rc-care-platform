@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { MapPin, Trash2, UserPlus } from "lucide-react";
 import type { Booking, CareLocation, SiteAllotment, Staff } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 type StaffLite = Pick<Staff, "id" | "name" | "role" | "status">;
 type BookingLite = Pick<
@@ -27,7 +28,6 @@ export function LocationsManager({
   staff: StaffLite[];
   bookings: BookingLite[];
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
 
   async function addLocation(e: FormEvent<HTMLFormElement>) {
@@ -56,7 +56,7 @@ export function LocationsManager({
     }
     toast.success("Location added", data.location?.locationName);
     e.currentTarget.reset();
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function allotSite(e: FormEvent<HTMLFormElement>) {
@@ -84,7 +84,7 @@ export function LocationsManager({
     }
     toast.success("Site allotted to staff");
     e.currentTarget.reset();
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function removeLocation(id: string, name: string) {
@@ -98,7 +98,7 @@ export function LocationsManager({
       return;
     }
     toast.success("Location deleted");
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function setAllotStatus(id: string, status: SiteAllotment["status"]) {
@@ -113,7 +113,7 @@ export function LocationsManager({
       return;
     }
     toast.success(`Allotment ${status}`);
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (
@@ -204,11 +204,16 @@ export function LocationsManager({
                 className="flex flex-wrap items-start justify-between gap-2 rounded-[var(--radius-xl)] border border-[var(--line)] p-4"
               >
                 <div>
-                  <p className="font-name text-lg text-heading">{l.locationName}</p>
+                  <Link href={`/dashboard/admin/locations/${l.id}`} className="font-name text-lg text-heading hover:text-primary">
+                    {l.locationName}
+                  </Link>
                   <p className="mt-1 text-sm text-muted">{l.address}</p>
                   <p className="mt-1 text-xs text-muted">
                     GPS {l.lat}, {l.lng} · radius {l.geofenceRadiusM || 250}m
                   </p>
+                  <Link href={`/dashboard/admin/locations/${l.id}`} className="mt-2 inline-flex text-xs font-semibold text-primary">
+                    Open site
+                  </Link>
                 </div>
                 <Button
                   size="sm"

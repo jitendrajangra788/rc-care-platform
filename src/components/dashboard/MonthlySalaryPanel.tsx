@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Printer } from "lucide-react";
 import type { MonthlySalary, Staff } from "@/lib/types";
 import { formatINR } from "@/lib/utils";
@@ -10,6 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 type StaffLite = Pick<Staff, "id" | "name" | "role" | "salaryMonthly">;
 
@@ -24,7 +24,6 @@ export function MonthlySalaryPanel({
   initialMonth: number;
   initialYear: number;
 }) {
-  const router = useRouter();
   const [month, setMonth] = useState(initialMonth);
   const [year, setYear] = useState(initialYear);
   const [busy, setBusy] = useState(false);
@@ -48,7 +47,7 @@ export function MonthlySalaryPanel({
       return;
     }
     toast.success("Monthly salary processed", `${data.salaries?.length || 0} staff`);
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function markPaid(id: string) {
@@ -65,7 +64,7 @@ export function MonthlySalaryPanel({
       return;
     }
     toast.success("Salary marked paid");
-    router.refresh();
+    reloadAfterSave();
   }
 
   function openSlip(id: string) {

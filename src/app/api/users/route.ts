@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/api-guard";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { normalizeRole } from "@/lib/permissions";
 import type { Role, User } from "@/lib/types";
@@ -28,6 +28,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("users.manage");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(createUserSchema, await req.json().catch(() => null));
@@ -60,9 +61,11 @@ export async function POST(req: Request) {
   const { password: _, ...safe } = row;
   void _;
   return NextResponse.json({ user: safe }, { status: 201 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("users.manage");
   if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => null);
@@ -104,4 +107,57 @@ export async function PATCH(req: Request) {
   const { password: _, ...safe } = db.users[idx];
   void _;
   return NextResponse.json({ user: safe });
+  });
+}
+
+export async function DELETE(req: Request) {
+  return withDbWrite(async () => {
+  const auth = await requirePermission("users.manage");
+  if ("error" in auth) return auth.error;
+  const id = new URL(req.url).searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+  if (id === auth.user.id) {
+    return NextResponse.json({ error: "You cannot delete your own login" }, { status: 400 });
+  }
+
+  const db = await readDb();
+  const user = db.users.find((u) => u.id === id);
+  if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (db.staff.some((s) => s.userId === id)) {
+    return NextResponse.json(
+      { error: "This login belongs to a staff profile. Delete the staff member instead." },
+      { status: 400 },
+    );
+  }
+
+  const role = normalizeRole(user.role);
+  if (role === "super_admin") {
+    const remaining = db.users.filter(
+      (u) => u.id !== id && normalizeRole(u.role) === "super_admin" && u.active !== false,
+    );
+    if (remaining.length === 0) {
+      return NextResponse.json({ error: "Keep at least one Super Admin login" }, { status: 400 });
+    }
+  }
+
+  db.users = db.users.filter((u) => u.id !== id);
+  db.patients = (db.patients || []).map((p) => ({
+    ...p,
+    familyUserIds: (p.familyUserIds || []).filter((uid) => uid !== id),
+    userId: p.userId === id ? undefined : p.userId,
+  }));
+  db.bookings = db.bookings.map((b) =>
+    b.familyUserId === id ? { ...b, familyUserId: undefined } : b,
+  );
+  pushAudit(db, {
+    action: "user.delete",
+    entity: "user",
+    detail: `${user.email} · ${user.role}`,
+    actorId: auth.user.id,
+    actorName: auth.user.name,
+  });
+  await writeDb(db);
+  return NextResponse.json({ ok: true });
+  });
 }

@@ -1,4 +1,5 @@
 "use client";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 import {
   FormEvent,
@@ -11,7 +12,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -346,7 +346,9 @@ function SortableLeadCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-name text-base text-heading">{titleCase(lead.name)}</p>
+          <Link href={`/dashboard/admin/leads/${lead.id}`} className="font-name text-base text-heading hover:text-primary">
+            {titleCase(lead.name)}
+          </Link>
           <p className="mt-0.5 text-xs text-muted">
             {lead.careType} · {formatPhone(lead.phone)}
           </p>
@@ -485,12 +487,11 @@ export function LeadsManager({
   leads: Lead[];
   activities?: ActivityEvent[];
 }) {
-  const router = useRouter();
   const [items, setItems] = useState(leads);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | Lead["status"]>("all");
-  const [view, setView] = useState<"kanban" | "table">("kanban");
+  const [view, setView] = useState<"kanban" | "table">("table");
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -562,7 +563,7 @@ export function LeadsManager({
       return;
     }
     toast.success("Lead status saved", titleCase(next));
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function convertLead(lead: Lead) {
@@ -579,10 +580,11 @@ export function LeadsManager({
       return;
     }
     toast.success("Converted to patient", titleCase(data.patient?.name || lead.name));
-    router.refresh();
     if (data.patient?.id) {
-      router.push(`/dashboard/admin/patients/${data.patient.id}`);
+      reloadAfterSave(`/dashboard/admin/patients/${data.patient.id}`);
+      return;
     }
+    reloadAfterSave();
   }
 
   async function removeConfirmed() {
@@ -602,7 +604,7 @@ export function LeadsManager({
     }
     setConfirmDelete(null);
     toast.success("Lead deleted", titleCase(lead.name));
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function createLead(e: FormEvent) {
@@ -622,7 +624,7 @@ export function LeadsManager({
     toast.success("Lead added", titleCase(data.lead?.name || form.name));
     setForm({ name: "", phone: "", email: "", careType: "Elderly Care", message: "" });
     setShowForm(false);
-    router.refresh();
+    reloadAfterSave();
   }
 
   function onPrimary(lead: Lead) {
@@ -667,7 +669,9 @@ export function LeadsManager({
         header: "Lead",
         cell: ({ row }) => (
           <div>
-            <p className="font-name text-heading">{titleCase(row.original.name)}</p>
+            <Link href={`/dashboard/admin/leads/${row.original.id}`} className="font-name text-heading hover:text-primary">
+              {titleCase(row.original.name)}
+            </Link>
             <p className="text-xs text-muted tabular-nums">
               {formatPhone(row.original.phone)}
             </p>
@@ -704,6 +708,9 @@ export function LeadsManager({
           const isBusy = busy === lead.id;
           return (
             <div className="flex flex-wrap items-center gap-1.5">
+              <Link href={`/dashboard/admin/leads/${lead.id}`} className="btn btn-outline btn-sm">
+                Open
+              </Link>
               {lead.status === "converted" ? (
                 <Link
                   href="/dashboard/admin/bookings"

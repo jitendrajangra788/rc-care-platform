@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { pushActivity } from "@/lib/activity";
 import { requireApiUser, requirePermission } from "@/lib/api-guard";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { can, isStaffOpsRole, normalizeRole } from "@/lib/permissions";
 import type { Complaint } from "@/lib/types";
 import { complaintSchema, parseBody } from "@/lib/validation";
@@ -23,6 +23,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("complaints.write");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(complaintSchema, await req.json().catch(() => null));
@@ -53,9 +54,11 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ complaint: row }, { status: 201 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission(["complaints.read", "complaints.write"]);
   if ("error" in auth) return auth.error;
   if (!isStaffOpsRole(normalizeRole(auth.user.role))) {
@@ -81,4 +84,5 @@ export async function PATCH(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ complaint: db.complaints[idx] });
+  });
 }

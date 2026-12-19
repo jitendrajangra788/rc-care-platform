@@ -96,6 +96,7 @@ export const settingsSchema = z.object({
   upiId: z.string().max(80).optional(),
   demoLogins: z.boolean().optional(),
   defaultGeofenceM: z.number().int().min(50).max(2000).optional(),
+  notificationSound: z.boolean().optional(),
 });
 
 export function parseBody<T>(schema: z.ZodType<T>, data: unknown) {

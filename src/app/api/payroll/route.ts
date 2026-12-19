@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 
 export async function GET() {
   const session = await getSession();
@@ -48,6 +48,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session || session.role !== "admin") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -74,4 +75,5 @@ export async function PATCH(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ payout: db.salaryPayouts[idx] });
+  });
 }

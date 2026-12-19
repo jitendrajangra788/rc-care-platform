@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { notifyDutyAssigned } from "@/lib/notify";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import {
   defaultShiftTimes,
   findAssignmentConflicts,
@@ -212,6 +213,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const body = (await req.json()) as Partial<Booking> & {
     createLead?: boolean;
     locationId?: string;
@@ -249,8 +251,7 @@ export async function POST(req: Request) {
   if (isAdmin && assignedStaffId && status === "pending") status = "assigned";
   if (isAdmin && body.status) status = body.status;
 
-  const familyUserId =
-    session?.role === "family" ? session.id : body.familyUserId || undefined;
+  const familyUserId = session?.role === "family" ? session.id : undefined;
   const patientId = isAdmin
     ? resolveOrCreatePatient(db, {
         patientId: body.patientId,
@@ -338,7 +339,7 @@ export async function POST(req: Request) {
 
   if (!isAdmin || body.createLead) {
     db.leads.unshift({
-      id: `L-${String(db.leads.length + 1).padStart(2, "0")}`,
+      id: `L-${Date.now()}`,
       name: booking.patientName,
       phone: booking.phone,
       careType: booking.careType,
@@ -350,7 +351,7 @@ export async function POST(req: Request) {
 
   if (isAdmin && !db.invoices.some((i) => i.bookingId === booking.id)) {
     const invoice: Invoice = {
-      id: `INV-${String(db.invoices.length + 101).padStart(3, "0")}`,
+      id: `INV-${Date.now()}`,
       bookingId: booking.id,
       patientName: booking.patientName,
       amount: booking.amount,
@@ -385,9 +386,11 @@ export async function POST(req: Request) {
 
   await writeDb(db);
   return NextResponse.json({ booking: db.bookings.find((b) => b.id === booking.id) || booking }, { status: 201 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
   if (!session || !isStaffOpsRole(normalizeRole(session.role))) {
@@ -459,8 +462,7 @@ export async function PATCH(req: Request) {
   const nextAge =
     typeof body.patientAge === "number" ? body.patientAge : current.patientAge;
   const nextGender = body.gender || current.gender;
-  const nextFamilyUserId =
-    body.familyUserId !== undefined ? body.familyUserId || undefined : current.familyUserId;
+  const nextFamilyUserId = current.familyUserId;
 
   // Only touch CRM patient when the request includes patient fields (not status-only).
   const touchesPatient =
@@ -471,7 +473,6 @@ export async function PATCH(req: Request) {
     body.area !== undefined ||
     body.patientAge !== undefined ||
     body.gender !== undefined ||
-    body.familyUserId !== undefined ||
     body.notes !== undefined;
 
   const patientId = touchesPatient
@@ -617,9 +618,11 @@ export async function PATCH(req: Request) {
 
   await writeDb(db);
   return NextResponse.json({ booking: db.bookings[idx] });
+  });
 }
 
 export async function DELETE(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
   if (!session || !isStaffOpsRole(normalizeRole(session.role))) {
@@ -635,4 +638,5 @@ export async function DELETE(req: Request) {
   db.bookings = db.bookings.filter((b) => b.id !== id);
   await writeDb(db);
   return NextResponse.json({ ok: true });
+  });
 }

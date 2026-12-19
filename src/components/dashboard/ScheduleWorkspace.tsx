@@ -1,8 +1,8 @@
 "use client";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   addDays,
   addMonths,
@@ -76,7 +76,6 @@ export function ScheduleWorkspace({
   availability: NurseAvailability[];
   initialDate?: string;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [mode, setMode] = useState<ScheduleMode>("roster");
   const [anchor, setAnchor] = useState(() =>
@@ -250,14 +249,14 @@ export function ScheduleWorkspace({
     if (!ok) {
       setError(data.error || "Save failed");
       toast.error("Schedule conflict", data.error || "Could not assign");
-      startTransition(() => router.refresh());
+      reloadAfterSave();
       return;
     }
     toast.success(
       action === "reassign" ? "Duty reassigned" : "Schedule saved",
       selectedBooking.id,
     );
-    startTransition(() => router.refresh());
+    reloadAfterSave();
   }
 
   async function confirmUnassignAction() {
@@ -275,12 +274,12 @@ export function ScheduleWorkspace({
     if (!ok) {
       setError(data.error || "Unassign failed");
       toast.error("Unassign failed", data.error || "Could not unassign");
-      startTransition(() => router.refresh());
+      reloadAfterSave();
       return;
     }
     setAssignStaffId("");
     toast.success("Duty unassigned", selectedBooking.id);
-    startTransition(() => router.refresh());
+    reloadAfterSave();
   }
 
   async function smartReplace(staffId: string) {
@@ -301,11 +300,11 @@ export function ScheduleWorkspace({
     if (!ok) {
       setError(data.error || "Replace failed");
       toast.error("Schedule conflict", data.error || "Could not reassign");
-      startTransition(() => router.refresh());
+      reloadAfterSave();
       return;
     }
     toast.success("Duty reassigned", shortPatientName(selectedBooking.patientName));
-    startTransition(() => router.refresh());
+    reloadAfterSave();
   }
 
   async function markAvailability(
@@ -322,7 +321,7 @@ export function ScheduleWorkspace({
       return;
     }
     toast.success("Availability updated", `${status} · ${formatDate(date + "T12:00:00")}`);
-    startTransition(() => router.refresh());
+    reloadAfterSave();
   }
 
   async function assignViaDrop(bookingId: string, staffId: string, _dayIso: string) {
@@ -338,11 +337,11 @@ export function ScheduleWorkspace({
     });
     if (!ok) {
       toast.error("Schedule conflict", data.error || "Could not assign");
-      startTransition(() => router.refresh());
+      reloadAfterSave();
       return;
     }
     toast.success(action === "reassign" ? "Duty reassigned" : "Duty assigned", bookingId);
-    startTransition(() => router.refresh());
+    reloadAfterSave();
   }
 
   function onDragStart(event: DragStartEvent) {
@@ -374,7 +373,7 @@ export function ScheduleWorkspace({
               variant="secondary"
               size="sm"
               loading={pending}
-              onClick={() => startTransition(() => router.refresh())}
+              onClick={() => reloadAfterSave()}
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Refresh</span>

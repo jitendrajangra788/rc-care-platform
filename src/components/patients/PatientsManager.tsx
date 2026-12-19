@@ -2,12 +2,12 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Eye, LayoutGrid, List, Pencil, Phone, Plus, UserRound } from "lucide-react";
+import { Eye, LayoutGrid, List, Pencil, Phone, Plus, Trash2, UserRound } from "lucide-react";
 import { ViewToggle } from "@/components/ui/ViewToggle";
 import type { Patient } from "@/lib/types";
 import { formatDate, formatPhone, telHref, titleCase } from "@/lib/format";
 import { toast } from "@/components/ui/toast";
+import { reloadAfterSave } from "@/lib/client-refresh";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -37,7 +37,6 @@ function patientToForm(p: Patient): PatientFormValues {
     address: p.address || "",
     area: p.area || "Bhilwara",
     notes: p.notes || "",
-    familyUserId: p.familyUserIds?.[0] || "",
   };
 }
 
@@ -54,7 +53,6 @@ export function PatientsManager({
   error?: string;
   onRetry?: () => void;
 }) {
-  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<StatusFilter>("all");
   const [area, setArea] = useState("all");
@@ -63,7 +61,9 @@ export function PatientsManager({
   const [form, setForm] = useState<PatientFormValues>(emptyPatientForm);
   const [errors, setErrors] = useState<PatientFormErrors>({});
   const [confirmPause, setConfirmPause] = useState<Patient | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Patient | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [layout, setLayout] = useState<"list" | "grid">("list");
 
   const areas = useMemo(() => {
@@ -129,7 +129,6 @@ export function PatientsManager({
       address: form.address.trim(),
       area: form.area.trim(),
       notes: form.notes.trim(),
-      familyUserIds: [],
     };
     const res = await fetch("/api/patients", {
       method: editing ? "PATCH" : "POST",
@@ -149,10 +148,11 @@ export function PatientsManager({
     setForm(emptyPatientForm());
     setEditing(null);
     setDrawerOpen(false);
-    router.refresh();
     if (!editing && data.patient?.id) {
-      router.push(`/dashboard/admin/patients/${data.patient.id}`);
+      reloadAfterSave(`/dashboard/admin/patients/${data.patient.id}`);
+      return;
     }
+    reloadAfterSave();
   }
 
   async function confirmToggleStatus() {
@@ -172,7 +172,24 @@ export function PatientsManager({
     }
     toast.success("Status updated", `${titleCase(confirmPause.name)} → ${next}`);
     setConfirmPause(null);
-    router.refresh();
+    reloadAfterSave();
+  }
+
+  async function confirmRemove() {
+    if (!confirmDelete) return;
+    setDeleteBusy(true);
+    const res = await fetch(`/api/patients?id=${encodeURIComponent(confirmDelete.id)}`, {
+      method: "DELETE",
+    });
+    setDeleteBusy(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      toast.error("Delete failed", data.error || "Could not delete patient");
+      return;
+    }
+    toast.success("Patient deleted", titleCase(confirmDelete.name));
+    setConfirmDelete(null);
+    reloadAfterSave();
   }
 
   const columns = useMemo<DataTableColumn<Patient>[]>(
@@ -292,6 +309,17 @@ export function PatientsManager({
               >
                 {p.status === "active" ? "Pause" : "Activate"}
               </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={`Delete ${titleCase(p.name)}`}
+                title="Delete"
+                onClick={() => setConfirmDelete(p)}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                <span className="md:hidden">Delete</span>
+              </Button>
             </div>
           );
         },
@@ -410,6 +438,9 @@ export function PatientsManager({
                   <Button type="button" size="sm" variant="outline" onClick={() => openEdit(p)}>
                     <Pencil className="h-3.5 w-3.5" /> Edit
                   </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDelete(p)}>
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </Button>
                 </div>
               </article>
             ))
@@ -510,6 +541,15 @@ export function PatientsManager({
                   >
                     {p.status === "active" ? "Pause" : "Activate"}
                   </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="justify-center"
+                    onClick={() => setConfirmDelete(p)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </Button>
                 </div>
               </div>
             );
@@ -540,7 +580,6 @@ export function PatientsManager({
               setErrors({});
             }}
             errors={errors}
-            showFamilyLink={false}
           />
           <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-2">
             <Button type="submit" loading={saving} disabled={saving}>
@@ -580,6 +619,20 @@ export function PatientsManager({
         busy={statusBusy}
         onCancel={() => setConfirmPause(null)}
         onConfirm={confirmToggleStatus}
+      />
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title="Delete this patient?"
+        description={
+          confirmDelete
+            ? `${titleCase(confirmDelete.name)} will be removed from the directory. Existing bookings stay, without the patient link.`
+            : undefined
+        }
+        confirmLabel="Delete"
+        tone="danger"
+        busy={deleteBusy}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={confirmRemove}
       />
     </div>
   );

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatINR } from "@/lib/utils";
 import { Panel, StatCard } from "@/components/dashboard/DashboardShell";
 import { Badge } from "@/components/ui/Badge";
@@ -66,7 +67,9 @@ export function ReportsOverview({ data }: { data: ReportPayload }) {
                 <ListTile key={s.id} className="animate-dash-in">
                   <ListTileHeader>
                     <div>
-                      <h3 className="font-name text-base text-heading">{s.name}</h3>
+                      <Link href={`/dashboard/admin/staff/${s.id}`} className="font-name text-base text-heading hover:text-primary">
+                        {s.name}
+                      </Link>
                       <ListTileMeta>{s.activeDuties} active duties</ListTileMeta>
                     </div>
                     <Badge tone={s.status === "on-duty" ? "success" : "neutral"}>{s.status}</Badge>

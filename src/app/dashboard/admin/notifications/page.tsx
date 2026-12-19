@@ -3,6 +3,7 @@ import { readDb } from "@/lib/db";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { AuditLogPanel } from "@/components/dashboard/AuditLogPanel";
 import { NotificationsPanel } from "@/components/dashboard/NotificationsPanel";
+import { DeskKpi, SectionNav, supportNav } from "@/components/dashboard/DeskUi";
 
 export default async function AdminNotificationsPage() {
   await requireOps();
@@ -11,7 +12,13 @@ export default async function AdminNotificationsPage() {
   const notifications = (db.notifications || []).filter((n) => n.userId === user?.id);
   return (
     <div className="dash-stack">
-      <PageHeader eyebrow="Inbox" title="Notifications" subtitle="Your care desk alerts." />
+      <PageHeader eyebrow="Support" title="Notifications" subtitle="Desk alerts, with the related record one click away." />
+      <SectionNav label="Support" items={supportNav} />
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+        <DeskKpi label="Inbox" value={String(notifications.length)} hint="Alerts for this login" />
+        <DeskKpi label="Unread" value={String(notifications.filter((n) => !n.readAt).length)} hint="Still waiting" />
+        <DeskKpi label="Read" value={String(notifications.filter((n) => n.readAt).length)} hint="Already opened" />
+      </div>
       <NotificationsPanel notifications={notifications} />
       <AuditLogPanel />
     </div>

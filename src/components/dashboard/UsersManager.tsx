@@ -1,8 +1,8 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Eye, EyeOff, LayoutGrid, List, Pencil, Search, Users } from "lucide-react";
+import Link from "next/link";
+import { Eye, EyeOff, LayoutGrid, List, Pencil, Search, Trash2, Users } from "lucide-react";
 import { ViewToggle } from "@/components/ui/ViewToggle";
 import type { Role, SessionUser } from "@/lib/types";
 import { titleCase } from "@/lib/format";
@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField, Input, Select } from "@/components/ui/Input";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 const ROLE_OPTIONS: { value: Role; label: string }[] = [
   { value: "super_admin", label: "Super Admin" },
@@ -38,8 +39,13 @@ const emptyForm = (): FormState => ({
   phone: "",
 });
 
-export function UsersManager({ users }: { users: SessionUser[] }) {
-  const router = useRouter();
+export function UsersManager({
+  users,
+  currentUserId,
+}: {
+  users: SessionUser[];
+  currentUserId: string;
+}) {
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
@@ -64,6 +70,10 @@ export function UsersManager({ users }: { users: SessionUser[] }) {
   }, [users, query, roleFilter]);
 
   function startCreate() {
+    if (oneTimePassword) {
+      reloadAfterSave();
+      return;
+    }
     setEditingId(null);
     setForm(emptyForm());
     setShowPassword(false);
@@ -141,8 +151,9 @@ export function UsersManager({ users }: { users: SessionUser[] }) {
         role: (data.user?.role as Role) || form.role,
         phone: data.user?.phone || form.phone,
       });
+      if (form.password.trim()) return;
     }
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function toggleActive(id: string, active: boolean) {
@@ -157,7 +168,23 @@ export function UsersManager({ users }: { users: SessionUser[] }) {
       return;
     }
     toast.success(active ? "User activated" : "User disabled");
-    router.refresh();
+    reloadAfterSave();
+  }
+
+  async function removeUser(u: SessionUser) {
+    if (u.id === currentUserId) {
+      toast.error("Cannot delete", "You cannot delete your own login");
+      return;
+    }
+    if (!confirm(`Delete login for ${u.name} (${u.email})?`)) return;
+    const res = await fetch(`/api/users?id=${encodeURIComponent(u.id)}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error("Delete failed", data.error || "Could not delete user");
+      return;
+    }
+    toast.success("User deleted", u.email);
+    reloadAfterSave();
   }
 
   return (
@@ -272,7 +299,15 @@ export function UsersManager({ users }: { users: SessionUser[] }) {
             <p className="mt-1 text-xs text-muted">
               Copy now and share securely. Existing passwords cannot be viewed later (hashed).
             </p>
-            <Button size="sm" variant="outline" className="mt-2" onClick={() => setOneTimePassword(null)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              onClick={() => {
+                setOneTimePassword(null);
+                reloadAfterSave();
+              }}
+            >
               Dismiss
             </Button>
           </div>
@@ -345,9 +380,9 @@ export function UsersManager({ users }: { users: SessionUser[] }) {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-heading">
+                      <Link href={`/dashboard/admin/users/${u.id}`} className="truncate text-sm font-semibold text-heading hover:text-primary">
                         {titleCase(u.name)}
-                      </p>
+                      </Link>
                       <p className="truncate text-[12px] text-muted">{u.email}</p>
                       {u.phone ? (
                         <p className="text-[11px] text-muted">{u.phone}</p>
@@ -364,6 +399,9 @@ export function UsersManager({ users }: { users: SessionUser[] }) {
                     </div>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
+                    <Link href={`/dashboard/admin/users/${u.id}`} className="btn btn-outline btn-sm">
+                      Open
+                    </Link>
                     <Button type="button" size="sm" variant="secondary" onClick={() => startEdit(u)}>
                       <Pencil className="h-3.5 w-3.5" />
                       Edit / password
@@ -376,6 +414,12 @@ export function UsersManager({ users }: { users: SessionUser[] }) {
                     >
                       {u.active === false ? "Activate" : "Disable"}
                     </Button>
+                    {u.id !== currentUserId ? (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => removeUser(u)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               );

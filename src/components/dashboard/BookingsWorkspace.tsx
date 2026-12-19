@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { reloadAfterSave } from "@/lib/client-refresh";
 import {
   addDays,
   format,
@@ -116,7 +116,6 @@ function patientToForm(p: Patient): PatientFormValues {
     address: p.address || "",
     area: p.area || "Bhilwara",
     notes: p.notes || "",
-    familyUserId: p.familyUserIds?.[0] || "",
   };
 }
 
@@ -149,7 +148,6 @@ export function BookingsWorkspace({
   initialPatientId?: string;
   initialQuery?: string;
 }) {
-  const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<ViewMode>("list");
@@ -348,7 +346,6 @@ export function BookingsWorkspace({
           address: "",
           area: "Bhilwara",
           notes: b.notes || "",
-          familyUserId: b.familyUserId || "",
         };
     setForm({
       patientId: b.patientId || linked?.id || "",
@@ -362,7 +359,6 @@ export function BookingsWorkspace({
         address: b.address || basePatient.address,
         area: b.area || basePatient.area || "Bhilwara",
         notes: b.notes || basePatient.notes,
-        familyUserId: b.familyUserId || basePatient.familyUserId,
       },
       guardianName: b.guardianName || "",
       careType: b.careType,
@@ -542,7 +538,6 @@ export function BookingsWorkspace({
       amount: form.amount ? Number(form.amount) : undefined,
       priority: form.priority,
       notes: form.notes || form.patient.notes,
-      familyUserId: form.patient.familyUserId || undefined,
       assignedStaffId: form.assignedStaffId || undefined,
       clearStaff: editing ? !form.assignedStaffId : undefined,
       status: form.status,
@@ -585,7 +580,7 @@ export function BookingsWorkspace({
         .filter(Boolean)
         .join(" · ") || undefined,
     );
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function confirmDeleteBooking() {
@@ -603,7 +598,7 @@ export function BookingsWorkspace({
     }
     toast.success("Booking deleted successfully", confirmDelete.id);
     setConfirmDelete(null);
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function quickStatus(id: string, status: BookingStatus) {
@@ -618,7 +613,7 @@ export function BookingsWorkspace({
       return;
     }
     toast.success("Status updated successfully", `${id} → ${status}`);
-    router.refresh();
+    reloadAfterSave();
   }
 
   const availableStaff = staff.filter((s) => s.status !== "leave");
@@ -717,7 +712,9 @@ export function BookingsWorkspace({
                   <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between sm:p-2.5">
                     <div className="min-w-0 w-full flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-name text-lg text-heading">{b.patientName}</h3>
+                        <Link href={`/dashboard/admin/bookings/${b.id}`} className="font-name text-lg text-heading hover:text-primary">
+                          {b.patientName}
+                        </Link>
                         <StatusBadge status={b.status} />
                         {b.priority === "urgent" ? (
                           <Badge tone="danger">Urgent</Badge>
@@ -751,7 +748,10 @@ export function BookingsWorkspace({
                         {b.patientAge ? ` · Age ${b.patientAge}` : ""}
                       </p>
                     </div>
-                    <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
+                    <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
+                      <Link href={`/dashboard/admin/bookings/${b.id}`} className="btn btn-outline btn-sm justify-center">
+                        Open
+                      </Link>
                       <Button
                         size="sm"
                         variant="secondary"
@@ -1156,7 +1156,6 @@ export function BookingsWorkspace({
                         onChange={(patient) =>
                           setForm((f) => ({ ...f, patient }))
                         }
-                        familyUsers={familyUsers}
                         showNotes
                       />
                     </div>

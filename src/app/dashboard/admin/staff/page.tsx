@@ -1,5 +1,6 @@
 import { readDb } from "@/lib/db";
-import { StaffWorkspace } from "@/components/dashboard/StaffWorkspace";
+import { StaffDirectory } from "@/components/dashboard/StaffDirectory";
+import { SectionNav, staffNav } from "@/components/dashboard/DeskUi";
 
 export default async function AdminStaffPage({
   searchParams,
@@ -19,12 +20,14 @@ export default async function AdminStaffPage({
   });
 
   return (
-    <StaffWorkspace
-      staff={staff}
-      attendance={db.attendance}
-      payouts={db.salaryPayouts || []}
-      bookings={db.bookings}
-      initialQuery={params?.q}
-    />
+    <div className="dash-stack">
+      <SectionNav label="Staff & HR" items={staffNav} />
+      <StaffDirectory
+        staff={staff}
+        attendance={db.attendance}
+        payouts={db.salaryPayouts || []}
+        initialQuery={params?.q}
+      />
+    </div>
   );
 }

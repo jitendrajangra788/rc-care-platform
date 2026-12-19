@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { MapPin, Clock3 } from "lucide-react";
 import type { Booking, LeaveRequest, NurseAvailability, Staff } from "@/lib/types";
 import { formatDate, formatDateTime } from "@/lib/format";

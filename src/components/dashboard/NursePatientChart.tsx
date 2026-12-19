@@ -1,8 +1,8 @@
 "use client";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Activity,
   CheckCircle2,
@@ -533,7 +533,6 @@ function PatientReportsTimeline({ reports }: { reports: CareReport[] }) {
 }
 
 function ReportCard({ report }: { report: CareReport }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [doctorName, setDoctorName] = useState(report.doctorName || "");
@@ -564,7 +563,7 @@ function ReportCard({ report }: { report: CareReport }) {
       return;
     }
     toast.success("Doctor checked this report", doctorName.trim());
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (

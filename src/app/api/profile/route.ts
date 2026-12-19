@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { readDb, saveDataUrlImage, writeDb } from "@/lib/db";
+import { readDb, saveDataUrlImage, writeDb, withDbWrite } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 
 export async function GET() {
@@ -13,6 +13,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session || session.role !== "nurse") {
     return NextResponse.json({ error: "Only staff can update this profile" }, { status: 401 });
@@ -70,4 +71,5 @@ export async function PATCH(req: Request) {
 
   await writeDb(db);
   return NextResponse.json({ staff: db.staff[sIdx] });
+  });
 }

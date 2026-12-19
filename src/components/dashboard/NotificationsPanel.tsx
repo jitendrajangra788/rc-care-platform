@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Bell } from "lucide-react";
 import type { AppNotification } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
@@ -9,9 +9,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
 import { Panel } from "@/components/dashboard/DashboardShell";
 import { cn } from "@/lib/utils";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function NotificationsPanel({ notifications }: { notifications: AppNotification[] }) {
-  const router = useRouter();
   const unread = notifications.filter((n) => !n.readAt).length;
 
   async function markAll() {
@@ -24,7 +24,7 @@ export function NotificationsPanel({ notifications }: { notifications: AppNotifi
       toast.error("Failed");
       return;
     }
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function markOne(id: string) {
@@ -33,7 +33,7 @@ export function NotificationsPanel({ notifications }: { notifications: AppNotifi
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     });
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (

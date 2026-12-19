@@ -4,7 +4,9 @@ import path from "path";
 import { defaultSettings } from "./defaults";
 import {
   hasRemoteDb,
+  remoteAcquireLock,
   remoteReadDb,
+  remoteReleaseLock,
   remoteStoreLabel,
   remoteWriteDb,
 } from "./db-remote";
@@ -348,10 +350,7 @@ export async function readDb(): Promise<DbShape> {
       memoryCache = { mtimeMs: Date.now(), db: next };
       return next;
     }
-    if (memoryCache) return memoryCache.db;
-    const seeded = cloneSeed();
-    memoryCache = { mtimeMs: Date.now(), db: seeded };
-    return seeded;
+    throw new Error("Database is empty or unavailable");
   }
 
   if (storeMode === "memory") {
@@ -359,21 +358,39 @@ export async function readDb(): Promise<DbShape> {
     return memoryCache.db;
   }
 
-  try {
-    const stat = await fs.stat(activeDbPath);
-    if (memoryCache && memoryCache.mtimeMs === stat.mtimeMs) {
-      return memoryCache.db;
+  // Always re-read the file. Windows mtime can stay unchanged across a write,
+  // and Next.js keeps separate module caches for routes vs pages.
+  const raw = await fs.readFile(activeDbPath, "utf8");
+  const db = ensureArrays(JSON.parse(raw) as DbShape);
+  memoryCache = { mtimeMs: Date.now(), db };
+  return db;
+}
+
+let fileWriteChain: Promise<void> = Promise.resolve();
+
+export async function withDbWrite<T>(fn: () => Promise<T>): Promise<T> {
+  await ensureDb();
+
+  if (storeMode === "remote") {
+    const token = await remoteAcquireLock();
+    try {
+      return await fn();
+    } finally {
+      await remoteReleaseLock(token);
     }
-    const raw = await fs.readFile(activeDbPath, "utf8");
-    const db = ensureArrays(JSON.parse(raw) as DbShape);
-    memoryCache = { mtimeMs: stat.mtimeMs, db };
-    return db;
-  } catch {
-    if (memoryCache) return memoryCache.db;
-    const seeded = cloneSeed();
-    memoryCache = { mtimeMs: Date.now(), db: seeded };
-    storeMode = "memory";
-    return seeded;
+  }
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const previous = fileWriteChain;
+  fileWriteChain = previous.catch(() => {}).then(() => gate);
+  await previous.catch(() => {});
+  try {
+    return await fn();
+  } finally {
+    release();
   }
 }
 
@@ -385,24 +402,17 @@ export async function writeDb(db: DbShape) {
   if (storeMode === "remote") {
     const ok = await remoteWriteDb(next);
     if (!ok) {
-      console.error("[db] remote write failed — data may not persist across instances");
+      throw new Error("Could not save changes. Please try again.");
     }
     return;
   }
 
-  if (storeMode === "memory") return;
-
-  try {
-    await writeJsonFile(activeDbPath, next);
-    try {
-      const stat = await fs.stat(activeDbPath);
-      memoryCache = { mtimeMs: stat.mtimeMs, db: next };
-    } catch {
-      /* keep Date.now mtime */
-    }
-  } catch {
-    storeMode = "memory";
+  if (storeMode === "memory") {
+    throw new Error("Database storage is unavailable");
   }
+
+  await writeJsonFile(activeDbPath, next);
+  memoryCache = { mtimeMs: Date.now(), db: next };
 }
 
 export async function resetDb() {

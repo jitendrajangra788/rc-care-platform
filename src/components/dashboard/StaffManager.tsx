@@ -1,12 +1,12 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { STAFF_DUTY_SHIFTS } from "@/lib/schedule";
 import type { Staff } from "@/lib/types";
 import { formatINR } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 type StaffRow = Staff & { loginEmail?: string; hasLogin?: boolean };
 
@@ -25,7 +25,6 @@ const emptyForm = {
 };
 
 export function StaffManager({ staff }: { staff: StaffRow[] }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -86,11 +85,11 @@ export function StaffManager({ staff }: { staff: StaffRow[] }) {
     if (!editingId && form.password) {
       setCreatedCred({ phone: form.phone, password: form.password });
       toast.success("Profile saved", "Staff can now log in with this mobile number");
-    } else {
-      setOpen(false);
-      toast.success(editingId ? "Staff updated successfully" : "Staff saved successfully");
+      return;
     }
-    router.refresh();
+    setOpen(false);
+    toast.success(editingId ? "Staff updated successfully" : "Staff saved successfully");
+    reloadAfterSave();
   }
 
   async function onDelete(id: string, name: string) {
@@ -102,7 +101,7 @@ export function StaffManager({ staff }: { staff: StaffRow[] }) {
       return;
     }
     toast.success("Staff deleted successfully", name);
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (

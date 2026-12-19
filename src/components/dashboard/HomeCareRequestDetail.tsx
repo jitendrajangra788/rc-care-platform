@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Select, Textarea } from "@/components/ui/Input";
 import { toast } from "@/components/ui/toast";
 import { HOME_STATUS_LABEL, HOME_STATUSES } from "@/lib/enquiry-options";
 import type { DocumentMeta, HomeCareRequest, HomeCareRequestStatus } from "@/lib/types";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 type Row = Omit<HomeCareRequest, "documents"> & { documents: DocumentMeta[] };
 type StaffOption = { id: string; name: string; role: string };
@@ -37,7 +37,6 @@ export function HomeCareRequestDetail({
   staff: StaffOption[];
   canConvert: boolean;
 }) {
-  const router = useRouter();
   const [current, setCurrent] = useState(request);
   const [notes, setNotes] = useState(request.adminNotes || "");
   const [nextStatus, setNextStatus] = useState<HomeCareRequestStatus>(request.status);
@@ -73,7 +72,7 @@ export function HomeCareRequestDetail({
         setNextStatus(data.request.status);
         if (action === "update") {
           toast.success("Request updated", data.request.id);
-          router.refresh();
+          reloadAfterSave();
           return;
         }
       }
@@ -94,7 +93,7 @@ export function HomeCareRequestDetail({
           data.linkedExisting ? "Linked existing patient" : "Patient and booking created",
           data.bookingId,
         );
-        router.refresh();
+        reloadAfterSave();
       }
     } finally {
       setBusy(false);

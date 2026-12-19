@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/api-guard";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { phoneKey, phonesMatch } from "@/lib/phone";
 import { isStaffDutyShift } from "@/lib/schedule";
@@ -23,6 +23,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("staff.write");
   if ("error" in auth) return auth.error;
 
@@ -100,9 +101,11 @@ export async function POST(req: Request) {
     { staff: { ...staff, loginPhone: mobile, password: body.password } },
     { status: 201 },
   );
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("staff.write");
   if ("error" in auth) return auth.error;
 
@@ -207,9 +210,11 @@ export async function PATCH(req: Request) {
   db.staff[idx] = updated;
   await writeDb(db);
   return NextResponse.json({ staff: updated });
+  });
 }
 
 export async function DELETE(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("staff.write");
   if ("error" in auth) return auth.error;
 
@@ -230,4 +235,5 @@ export async function DELETE(req: Request) {
   );
   await writeDb(db);
   return NextResponse.json({ ok: true });
+  });
 }

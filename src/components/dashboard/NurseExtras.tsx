@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 import { FileUp, CalendarDays } from "lucide-react";
 import type { LeaveRequest, StaffDocument } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
@@ -9,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function NurseExtras({
   leaves,
@@ -17,7 +17,6 @@ export function NurseExtras({
   leaves: LeaveRequest[];
   documents: StaffDocument[];
 }) {
-  const router = useRouter();
   const [saving, setSaving] = useState(false);
 
   async function submitLeave(e: FormEvent<HTMLFormElement>) {
@@ -42,7 +41,7 @@ export function NurseExtras({
     }
     toast.success("Leave request submitted successfully");
     e.currentTarget.reset();
-    router.refresh();
+    reloadAfterSave();
   }
 
   async function submitDoc(e: FormEvent<HTMLFormElement>) {
@@ -80,7 +79,7 @@ export function NurseExtras({
     }
     toast.success("Document uploaded successfully");
     e.currentTarget.reset();
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (

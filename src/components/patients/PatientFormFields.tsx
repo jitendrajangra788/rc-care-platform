@@ -1,6 +1,5 @@
 "use client";
 
-import type { SessionUser } from "@/lib/types";
 import { FormField, Input, Select, Textarea } from "@/components/ui/Input";
 
 export type PatientFormValues = {
@@ -11,7 +10,6 @@ export type PatientFormValues = {
   address: string;
   area: string;
   notes: string;
-  familyUserId: string;
 };
 
 export type PatientFormErrors = Partial<Record<keyof PatientFormValues, string>>;
@@ -24,7 +22,6 @@ export const emptyPatientForm = (): PatientFormValues => ({
   address: "",
   area: "Bhilwara",
   notes: "",
-  familyUserId: "",
 });
 
 export function validatePatientForm(value: PatientFormValues): PatientFormErrors {
@@ -46,16 +43,12 @@ export function PatientFormFields({
   value,
   onChange,
   errors = {},
-  familyUsers = [],
-  showFamilyLink = true,
   showNotes = true,
   disabled = false,
 }: {
   value: PatientFormValues;
   onChange: (next: PatientFormValues) => void;
   errors?: PatientFormErrors;
-  familyUsers?: SessionUser[];
-  showFamilyLink?: boolean;
   showNotes?: boolean;
   disabled?: boolean;
 }) {
@@ -125,27 +118,6 @@ export function PatientFormFields({
           autoComplete="street-address"
         />
       </FormField>
-      {showFamilyLink ? (
-        <FormField
-          label="Family user"
-          hint="Optional portal access link"
-          className="sm:col-span-2"
-        >
-          <Select
-            disabled={disabled}
-            value={value.familyUserId}
-            onChange={(e) => set("familyUserId", e.target.value)}
-            aria-label="Family user"
-          >
-            <option value="">No family link</option>
-            {familyUsers.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name} · {u.email}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-      ) : null}
       {showNotes ? (
         <FormField label="Clinical notes" className="sm:col-span-2">
           <Textarea

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { FileText } from "lucide-react";
 import type { CareReport, Patient } from "@/lib/types";
 import { todayISO } from "@/lib/schedule";
@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField, Input, Select, Textarea } from "@/components/ui/Input";
 import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
 import { Panel } from "@/components/dashboard/DashboardShell";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function CareReportsPanel({
   reports,
@@ -21,7 +22,6 @@ export function CareReportsPanel({
   patients: Patient[];
   canWrite?: boolean;
 }) {
-  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     patientId: patients[0]?.id || "",
@@ -47,7 +47,7 @@ export function CareReportsPanel({
     }
     toast.success("Care report saved");
     setForm((prev) => ({ ...prev, summary: "", vitalsNote: "", medsNote: "" }));
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (
@@ -120,9 +120,9 @@ export function CareReportsPanel({
                 <ListTile key={r.id} className="animate-dash-in">
                   <ListTileHeader>
                     <div>
-                      <h3 className="font-display text-lg text-heading">
+                      <Link href={`/dashboard/admin/care-reports/${r.id}`} className="font-display text-lg text-heading hover:text-primary">
                         {patient?.name || r.patientId}
-                      </h3>
+                      </Link>
                       <ListTileMeta>
                         {type === "complete" ? "Complete report" : "Daily report"}
                         {r.attachmentName ? ` · ${r.attachmentName}` : ""}
@@ -143,6 +143,9 @@ export function CareReportsPanel({
                   )}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <ListTileMeta>{r.createdByName}</ListTileMeta>
+                    <Link href={`/dashboard/admin/care-reports/${r.id}`} className="text-xs font-semibold text-primary">
+                      Open report
+                    </Link>
                     {r.attachmentUrl ? (
                       <a
                         href={r.attachmentUrl}

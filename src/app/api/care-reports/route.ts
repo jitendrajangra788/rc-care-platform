@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/api-guard";
-import { readDb, saveDataUrlImage, writeDb } from "@/lib/db";
+import { readDb, saveDataUrlImage, writeDb, withDbWrite } from "@/lib/db";
 import { normalizeRole } from "@/lib/permissions";
 import { dutiesForStaff, patientIdsForUser, redactNursePatient, staffForUser } from "@/lib/scope";
 import type { CareReport } from "@/lib/types";
@@ -46,6 +46,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("clinical.write");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(schema, await req.json().catch(() => null));
@@ -117,6 +118,7 @@ export async function POST(req: Request) {
 
   await writeDb(db);
   return NextResponse.json({ careReport: row }, { status: 201 });
+  });
 }
 
 const doctorCheckSchema = z.object({
@@ -128,6 +130,7 @@ const doctorCheckSchema = z.object({
 
 /** Mark a care report as checked/reviewed by a doctor. */
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("clinical.write");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(doctorCheckSchema, await req.json().catch(() => null));
@@ -169,4 +172,5 @@ export async function PATCH(req: Request) {
 
   await writeDb(db);
   return NextResponse.json({ careReport: next });
+  });
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Save } from "lucide-react";
 import type { Staff } from "@/lib/types";
 import { PhotoCapture } from "@/components/dashboard/PhotoCapture";
@@ -9,6 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 export function ProfileEditor({
   name,
@@ -19,7 +19,6 @@ export function ProfileEditor({
   email: string;
   staff: Staff;
 }) {
-  const router = useRouter();
   const [phone, setPhone] = useState(staff.phone || "");
   const [area, setArea] = useState(staff.area || "");
   const [skills, setSkills] = useState(staff.skills.join(", "));
@@ -65,7 +64,7 @@ export function ProfileEditor({
     setPassword("");
     setPhotoDataUrl(undefined);
     if (data.staff?.photoUrl) setPhotoPreview(data.staff.photoUrl);
-    router.refresh();
+    reloadAfterSave();
   }
 
   return (

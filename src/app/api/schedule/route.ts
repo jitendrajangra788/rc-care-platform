@@ -3,7 +3,8 @@ import { format, parseISO } from "date-fns";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { notifyDutyAssigned } from "@/lib/notify";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import {
   bookingDateSpan,
   calendarRange,
@@ -136,6 +137,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
   if (!session || !isStaffOpsRole(normalizeRole(session.role))) {
@@ -331,9 +333,11 @@ export async function POST(req: Request) {
 
   await writeDb(db);
   return NextResponse.json({ booking: db.bookings[idx] });
+  });
 }
 
 export async function DELETE(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   const { isStaffOpsRole: ops, normalizeRole: norm } = await import("@/lib/permissions");
   if (!session || !ops(norm(session.role))) {
@@ -358,4 +362,5 @@ export async function DELETE(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ ok: true });
+  });
 }

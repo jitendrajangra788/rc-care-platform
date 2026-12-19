@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/api-guard";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import type { Expense } from "@/lib/types";
 import { expenseSchema, parseBody } from "@/lib/validation";
 
@@ -13,6 +13,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("expenses.write");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(expenseSchema, await req.json().catch(() => null));
@@ -41,4 +42,5 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ expense: row }, { status: 201 });
+  });
 }

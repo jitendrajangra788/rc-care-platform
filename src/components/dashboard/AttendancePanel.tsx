@@ -1,7 +1,7 @@
 "use client";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Camera,
   CheckCircle2,
@@ -117,7 +117,6 @@ export function AttendancePanel({
   history: Attendance[];
   salaryPerShift?: number;
 }) {
-  const router = useRouter();
   const dutyDate = todayDutyDate();
   const [bookingId, setBookingId] = useState(duties[0]?.id || "");
   const [gps, setGps] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
@@ -349,7 +348,7 @@ export function AttendancePanel({
     setQueueCount(remaining.length);
     if (remaining.length < items.length) {
       toast.success("Offline present synced", `${items.length - remaining.length} saved`);
-      router.refresh();
+      reloadAfterSave();
     }
   }
 
@@ -487,7 +486,7 @@ export function AttendancePanel({
         );
         toast.success(`${slot} · ${punctuality}`, timingNote);
       }
-      router.refresh();
+      reloadAfterSave();
     } catch {
       setSaving(false);
       const q = readQueue();

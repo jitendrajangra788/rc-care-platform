@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { pushActivity } from "@/lib/activity";
 import { requirePermission } from "@/lib/api-guard";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { normalizeRole } from "@/lib/permissions";
 import { patientIdsForUser, redactNursePatient, dutiesForStaff, staffForUser } from "@/lib/scope";
 import type { Patient } from "@/lib/types";
@@ -25,6 +25,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("patients.write");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(patientSchema, await req.json().catch(() => null));
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
     address: parsed.data.address?.trim(),
     area: parsed.data.area?.trim(),
     notes: parsed.data.notes?.trim(),
-    familyUserIds: parsed.data.familyUserIds || [],
+    familyUserIds: [],
     status: parsed.data.status || "active",
     createdAt: new Date().toISOString(),
   };
@@ -63,9 +64,11 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ patient: row }, { status: 201 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("patients.write");
   if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => null);
@@ -83,9 +86,9 @@ export async function PATCH(req: Request) {
     address: body.address !== undefined ? body.address : cur.address,
     area: body.area !== undefined ? body.area : cur.area,
     notes: body.notes !== undefined ? body.notes : cur.notes,
-    familyUserIds: Array.isArray(body.familyUserIds) ? body.familyUserIds : cur.familyUserIds,
+    familyUserIds: cur.familyUserIds,
     status: body.status || cur.status,
-    userId: body.userId !== undefined ? body.userId || undefined : cur.userId,
+    userId: cur.userId,
   };
   pushAudit(db, {
     action: "patient.update",
@@ -96,4 +99,30 @@ export async function PATCH(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ patient: db.patients[idx] });
+  });
+}
+
+export async function DELETE(req: Request) {
+  return withDbWrite(async () => {
+  const auth = await requirePermission("patients.write");
+  if ("error" in auth) return auth.error;
+  const id = new URL(req.url).searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+  const db = await readDb();
+  const patient = (db.patients || []).find((p) => p.id === id);
+  if (!patient) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  db.patients = (db.patients || []).filter((p) => p.id !== id);
+  db.bookings = db.bookings.map((b) =>
+    b.patientId === id ? { ...b, patientId: undefined } : b,
+  );
+  pushAudit(db, {
+    action: "patient.delete",
+    entity: "patient",
+    detail: `${patient.id} · ${patient.name}`,
+    actorId: auth.user.id,
+    actorName: auth.user.name,
+  });
+  await writeDb(db);
+  return NextResponse.json({ ok: true });
+  });
 }

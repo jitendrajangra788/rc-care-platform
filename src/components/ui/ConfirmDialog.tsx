@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
+import { focusOverlay } from "@/components/ui/overlay-focus";
 
 export function ConfirmDialog({
   open,
@@ -28,20 +29,25 @@ export function ConfirmDialog({
 }) {
   const titleId = useId();
   const descId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
 
   useEffect(() => {
     if (!open) return;
-    const t = window.setTimeout(() => cancelRef.current?.focus(), 0);
+    const t = window.setTimeout(() => {
+      focusOverlay(dialogRef.current, cancelRef.current);
+    }, 0);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape") onCancelRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.clearTimeout(t);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -57,6 +63,7 @@ export function ConfirmDialog({
         onClick={onCancel}
       />
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}

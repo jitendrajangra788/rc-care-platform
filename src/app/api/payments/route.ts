@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/api-guard";
 import { pushAudit } from "@/lib/audit";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import type { PaymentRecord } from "@/lib/types";
 import { parseBody, paymentSchema } from "@/lib/validation";
 
@@ -16,6 +16,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const auth = await requirePermission("payments.write");
   if ("error" in auth) return auth.error;
   const parsed = parseBody(paymentSchema, await req.json().catch(() => null));
@@ -56,4 +57,5 @@ export async function POST(req: Request) {
   });
   await writeDb(db);
   return NextResponse.json({ payment: row, invoice: db.invoices[invIdx] }, { status: 201 });
+  });
 }

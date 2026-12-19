@@ -4,8 +4,9 @@ import path from "path";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
+import { notifyDutyAssigned, notifyOps } from "@/lib/notify";
 import { dutyProgress, isSingleShift, normalizeSlot, todayDutyDate } from "@/lib/duty";
-import { readDb, writeDb } from "@/lib/db";
+import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import {
   DEFAULT_GEOFENCE_M,
   UNUSABLE_GPS_M,
@@ -149,6 +150,7 @@ function applyEveningPayout(
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   const { isStaffOpsRole: opsRole, normalizeRole: normRole } = await import("@/lib/permissions");
   if (!session || (session.role !== "nurse" && !opsRole(normRole(session.role)))) {
@@ -175,11 +177,13 @@ export async function POST(req: Request) {
   if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
 
   let staff: Staff | undefined;
+  const prevStaffId = booking.assignedStaffId;
   if (isAdminMark) {
     staff = db.staff.find((s) => s.id === body.staffId || s.id === booking.assignedStaffId);
     if (!staff) return NextResponse.json({ error: "Staff not found" }, { status: 404 });
     // Desk mark can attach/reassign booking to this staff for the present
     booking.assignedStaffId = staff.id;
+    notifyDutyAssigned(db, booking, prevStaffId);
   } else {
     if (session.role !== "nurse") {
       return NextResponse.json({ error: "Only staff can mark attendance" }, { status: 401 });
@@ -448,4 +452,5 @@ export async function POST(req: Request) {
     },
     { status: 201 },
   );
+  });
 }

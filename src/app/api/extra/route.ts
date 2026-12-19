@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
-import { saveDataUrlImage, readDb, writeDb } from "@/lib/db";
+import { saveDataUrlImage, readDb, writeDb, withDbWrite } from "@/lib/db";
+import { notifyDutyAssigned } from "@/lib/notify";
 import { refreshAllPerformance } from "@/lib/performance";
 import type {
   CallLog,
@@ -153,6 +154,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await req.json();
@@ -181,7 +183,7 @@ export async function POST(req: Request) {
       kind: "leave",
       title: `Leave request · ${staff.name}`,
       detail: `${leave.fromDate} → ${leave.toDate}`,
-      href: "/dashboard/admin/ops",
+      href: `/dashboard/admin/ops/leaves/${leave.id}`,
       actorId: session.id,
       actorName: session.name,
     });
@@ -252,7 +254,7 @@ export async function POST(req: Request) {
       kind: "sos",
       title: `SOS · ${booking.patientName}`,
       detail: sos.message,
-      href: "/dashboard/admin/ops",
+      href: `/dashboard/admin/ops/sos/${sos.id}`,
       actorId: session.id,
       actorName: session.name,
     });
@@ -372,9 +374,11 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ error: "Unknown resource" }, { status: 400 });
+  });
 }
 
 export async function PATCH(req: Request) {
+  return withDbWrite(async () => {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await req.json();
@@ -456,4 +460,5 @@ export async function PATCH(req: Request) {
   }
 
   return NextResponse.json({ error: "Unknown resource" }, { status: 400 });
+  });
 }

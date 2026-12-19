@@ -338,7 +338,51 @@ function InvoiceRow({ inv, patientHref }: { inv: Invoice; patientHref: string | 
   const overdue = isOverdue(inv);
   return (
     <li className="border-b border-[var(--line)] last:border-0">
-      <div className="grid gap-2 px-3 py-3 xl:grid-cols-[7rem_minmax(0,1.2fr)_6.5rem_6.5rem_6.5rem_6.5rem_7rem_5.5rem] xl:items-center xl:gap-3 xl:px-4">
+      <div className="space-y-2.5 px-3 py-3 xl:hidden">
+        <div className="flex items-start justify-between gap-2">
+          <Link href={invoiceHref(inv.id)} className="min-w-0 font-semibold text-heading hover:text-primary">
+            <span className="block truncate">{inv.id}</span>
+            <span className="mt-0.5 block text-xs font-normal text-muted">
+              {inv.bookingId} · {inv.patientName}
+            </span>
+          </Link>
+          <StatusPills inv={inv} />
+        </div>
+        <div className="grid grid-cols-3 gap-2 rounded-lg bg-[#F4F7FA] px-2.5 py-2 text-xs">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted">Total</p>
+            <p className="font-semibold text-heading">{formatCurrency(inv.amount)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted">Paid</p>
+            <p className="font-semibold text-heading">{formatCurrency(inv.paid)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted">Due</p>
+            <p className={cn("font-semibold", balance > 0 ? "text-warning" : "text-mint")}>
+              {formatCurrency(balance)}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <p className={cn("text-xs", overdue ? "font-semibold text-danger" : "text-muted")}>
+            Due {formatDate(inv.dueDate)}
+          </p>
+          <div className="flex items-center gap-1.5">
+            <Link href={invoiceHref(inv.id)} className="btn btn-outline btn-sm">
+              Open
+            </Link>
+            <Link
+              href={`/print/invoice/${encodeURIComponent(inv.id)}?auto=1&back=${encodeURIComponent(invoiceHref(inv.id))}`}
+              className="btn btn-ghost btn-sm"
+              aria-label={`Print ${inv.id}`}
+            >
+              <Printer className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </div>
+      <div className="hidden gap-2 px-3 py-3 xl:grid xl:grid-cols-[7rem_minmax(0,1.2fr)_6.5rem_6.5rem_6.5rem_6.5rem_7rem_5.5rem] xl:items-center xl:gap-3 xl:px-4">
         <Link href={invoiceHref(inv.id)} className="font-semibold text-heading hover:text-primary">
           {inv.id}
           <span className="mt-0.5 block text-xs font-normal text-muted">{inv.bookingId}</span>

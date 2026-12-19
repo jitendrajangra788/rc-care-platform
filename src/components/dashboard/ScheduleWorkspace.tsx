@@ -374,7 +374,7 @@ export function ScheduleWorkspace({
         title="Duty calendar"
         subtitle="Assign, replace, and spot conflicts."
         action={
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid w-full grid-cols-[1fr_auto_1fr] gap-1.5 sm:flex sm:w-auto sm:flex-wrap">
             <Button type="button" variant="secondary" size="sm" onClick={goToday}>
               Today
             </Button>

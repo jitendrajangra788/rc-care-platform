@@ -282,8 +282,8 @@ export function StaffProfile({
         />
         <div className="relative p-4 md:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-2xl bg-[var(--sidebar-surface)] ring-2 ring-[color-mix(in_srgb,var(--sidebar-fg)_20%,transparent)]">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[var(--sidebar-surface)] ring-2 ring-[color-mix(in_srgb,var(--sidebar-fg)_20%,transparent)] sm:h-16 sm:w-16">
                 {staff.photoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={staff.photoUrl} alt="" className="h-full w-full object-cover" />
@@ -291,7 +291,7 @@ export function StaffProfile({
                   <span className="font-name text-2xl">{staff.name.slice(0, 1)}</span>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--sidebar-fg-faint)]">
                   {staff.role} · {staff.dutyShift || "Shift not set"} · {staff.area}
                 </p>
@@ -313,7 +313,7 @@ export function StaffProfile({
             </span>
           </div>
 
-          <div className="mt-5 grid gap-2 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-4">
             <HeroStat
               label="Month presents"
               value={String(detail.attMonth.totalMarks)}

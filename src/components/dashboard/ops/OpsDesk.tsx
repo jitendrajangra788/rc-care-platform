@@ -58,7 +58,10 @@ export function OpsRow({
 }) {
   return (
     <li>
-      <Link href={href} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-paper-2">
+      <Link
+        href={href}
+        className="flex flex-col gap-1.5 px-3.5 py-3 hover:bg-paper-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4"
+      >
         <div className="min-w-0">
           <p className="truncate font-semibold text-heading">{title}</p>
           <p className="truncate text-xs text-muted">{meta}</p>

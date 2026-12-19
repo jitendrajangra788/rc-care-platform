@@ -7,7 +7,6 @@ import { formatDateTime, titleCase } from "@/lib/format";
 import { waLink, waTemplates } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, RecordFacts, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav } from "@/components/dashboard/ops/OpsDesk";
 import { SosActions } from "@/components/dashboard/ops/OpsActions";
 
 export default async function OpsSosDetailPage({
@@ -34,7 +33,6 @@ export default async function OpsSosDetailPage({
         }
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Status" value={titleCase(alert.status)} hint="Desk stage" />
         <DeskKpi label="Raised by" value={alert.raisedByName} hint={alert.raisedByRole} />

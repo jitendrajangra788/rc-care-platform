@@ -4,7 +4,8 @@ import path from "path";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
-import { notifyDutyAssigned, notifyOps } from "@/lib/notify";
+import { notifyOps } from "@/lib/notify";
+import { recordAssignmentChange } from "@/lib/assignment";
 import { dutyProgress, isSingleShift, normalizeSlot, todayDutyDate } from "@/lib/duty";
 import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import {
@@ -183,7 +184,7 @@ export async function POST(req: Request) {
     if (!staff) return NextResponse.json({ error: "Staff not found" }, { status: 404 });
     // Desk mark can attach/reassign booking to this staff for the present
     booking.assignedStaffId = staff.id;
-    notifyDutyAssigned(db, booking, prevStaffId);
+    recordAssignmentChange(db, booking, prevStaffId, session, "attendance.desk");
   } else {
     if (session.role !== "nurse") {
       return NextResponse.json({ error: "Only staff can mark attendance" }, { status: 401 });

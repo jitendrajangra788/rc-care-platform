@@ -3,7 +3,7 @@ import { format, parseISO } from "date-fns";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
-import { notifyDutyAssigned } from "@/lib/notify";
+import { recordAssignmentChange } from "@/lib/assignment";
 import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import {
   bookingDateSpan,
@@ -319,6 +319,7 @@ export async function POST(req: Request) {
     actorId: session.id,
     actorName: session.name,
   });
+  recordAssignmentChange(db, draft, prevStaffId, session, "schedule");
   pushActivity(db, {
     kind: "booking",
     title:

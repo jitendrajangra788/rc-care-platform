@@ -5,6 +5,7 @@ export {
   isNavActive,
   isNavGroup,
   groupHasActive,
+  findNavGroup,
   type NavItem,
   type NavGroup,
   type NavEntry,

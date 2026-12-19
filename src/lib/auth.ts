@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { readDb } from "./db";
-import { isAdminLike, isStaffOpsRole, normalizeRole } from "./permissions";
+import { can, isAdminLike, isStaffOpsRole, normalizeRole } from "./permissions";
 import { dashboardPathForRole } from "./roles";
 import { verifySessionToken } from "./session-token";
 import type { Role, SessionUser } from "./types";
@@ -45,6 +45,13 @@ export async function requireRole(role: Role | Role[]) {
     if (allowed.includes("admin") && normalized === "care_coordinator") return user;
     redirect(dashboardPathForRole(user.role));
   }
+  return user;
+}
+
+/** Payroll pages: admin / super admin only (payroll.write). */
+export async function requirePayrollAdmin() {
+  const user = await requireOps();
+  if (!can(user, "payroll.write")) redirect("/dashboard/admin");
   return user;
 }
 

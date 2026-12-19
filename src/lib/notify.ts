@@ -1,5 +1,8 @@
 import { formatShiftLabel } from "@/lib/schedule";
-import type { Booking, DbShape } from "@/lib/types";
+import type { Booking, DbShape, LeaveRequest, NotificationKind, SosAlert } from "@/lib/types";
+
+/** Inbox history kept per user (oldest trimmed). */
+const PER_USER_LIMIT = 150;
 
 function pushNotification(
   db: DbShape,
@@ -7,27 +10,40 @@ function pushNotification(
   title: string,
   body: string,
   href: string,
+  kind: NotificationKind = "general",
 ) {
   db.notifications = db.notifications || [];
   db.notifications.unshift({
-    id: `ntf-${Date.now()}-${userId}`,
+    id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${userId}`,
     userId,
     title,
     body,
     href,
+    kind,
     createdAt: new Date().toISOString(),
   });
-  db.notifications = db.notifications.slice(0, 300);
+  let kept = 0;
+  db.notifications = db.notifications.filter((n) => {
+    if (n.userId !== userId) return true;
+    kept += 1;
+    return kept <= PER_USER_LIMIT;
+  });
 }
 
 /** Create one inbox notification for each care-desk admin. */
-export function notifyOps(db: DbShape, title: string, body: string, href: string) {
+export function notifyOps(
+  db: DbShape,
+  title: string,
+  body: string,
+  href: string,
+  kind: NotificationKind = "general",
+) {
   for (const user of db.users) {
     if (user.role !== "admin" && user.role !== "super_admin" && user.role !== "care_coordinator") {
       continue;
     }
     if (user.active === false) continue;
-    pushNotification(db, user.id, title, body, href);
+    pushNotification(db, user.id, title, body, href, kind);
   }
 }
 
@@ -37,13 +53,14 @@ export function notifyUser(
   title: string,
   body: string,
   href: string,
+  kind: NotificationKind = "general",
 ) {
   const user = db.users.find((item) => item.id === userId);
   if (!user || user.active === false) return;
-  pushNotification(db, userId, title, body, href);
+  pushNotification(db, userId, title, body, href, kind);
 }
 
-function userIdForStaff(db: DbShape, staffId: string) {
+export function userIdForStaff(db: DbShape, staffId: string) {
   const staff = db.staff.find((item) => item.id === staffId);
   if (!staff) return undefined;
   if (staff.userId && db.users.some((user) => user.id === staff.userId)) return staff.userId;
@@ -73,5 +90,48 @@ export function notifyDutyAssigned(
     previousStaffId ? "Duty reassigned to you" : "Duty assigned",
     detail,
     "/dashboard/nurse/duties",
+    "duty",
+  );
+}
+
+/** Tell the nurse they were taken off a duty. No patient details. */
+export function notifyDutyRemoved(db: DbShape, bookingId: string, staffId: string | undefined) {
+  if (!staffId) return;
+  const userId = userIdForStaff(db, staffId);
+  if (!userId) return;
+  notifyUser(db, userId, "Duty removed", `${bookingId} is no longer assigned to you`, "/dashboard/nurse/duties", "duty");
+}
+
+export function notifyLeaveRequested(db: DbShape, leave: LeaveRequest) {
+  notifyOps(
+    db,
+    `Leave request · ${leave.staffName}`,
+    `${leave.fromDate} → ${leave.toDate}${leave.totalDays ? ` · ${leave.totalDays} day(s)` : ""}`,
+    `/dashboard/admin/ops/leaves/${leave.id}`,
+    "leave_request",
+  );
+}
+
+export function notifyLeaveDecided(db: DbShape, leave: LeaveRequest) {
+  const userId = userIdForStaff(db, leave.staffId);
+  if (!userId) return;
+  notifyUser(
+    db,
+    userId,
+    leave.status === "approved" ? "Leave approved" : "Leave rejected",
+    `${leave.fromDate} → ${leave.toDate}${leave.remarks ? ` · ${leave.remarks}` : ""}`,
+    "/dashboard/nurse/hr",
+    "leave_decision",
+  );
+}
+
+/** Desk alert for SOS — body is the booking id only, never patient details. */
+export function notifySos(db: DbShape, sos: SosAlert) {
+  notifyOps(
+    db,
+    "Emergency SOS",
+    `${sos.bookingId} · raised by ${sos.raisedByName}`,
+    `/dashboard/admin/ops/sos/${sos.id}`,
+    "sos",
   );
 }

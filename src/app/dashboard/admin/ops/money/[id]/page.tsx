@@ -6,8 +6,6 @@ import { readDb } from "@/lib/db";
 import { formatCurrency, titleCase } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, RecordFacts, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav } from "@/components/dashboard/ops/OpsDesk";
-
 export default async function OpsMoneyDetailPage({
   params,
 }: {
@@ -35,7 +33,6 @@ export default async function OpsMoneyDetailPage({
         }
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
         <DeskKpi label="Package" value={formatCurrency(booking.amount)} hint="Per day" />
         <DeskKpi label="Staff pay" value={formatCurrency(pay)} hint={nurse?.name || "Unassigned"} />

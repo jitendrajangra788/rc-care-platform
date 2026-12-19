@@ -63,6 +63,15 @@ export default async function AdminBookingDetailPage({
         b.createdAt.localeCompare(a.createdAt),
       )}
       activities={activities}
+      otherBookings={db.bookings.filter(
+        (b) =>
+          b.id !== booking.id &&
+          b.assignedStaffId &&
+          b.status !== "completed" &&
+          b.status !== "cancelled",
+      )}
+      leaves={(db.leaves || []).filter((l) => l.status === "approved")}
+      availability={db.nurseAvailability || []}
     />
   );
 }

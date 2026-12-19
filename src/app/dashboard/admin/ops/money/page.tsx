@@ -4,7 +4,7 @@ import { formatCurrency, titleCase } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { OpsHubNav, OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
+import { OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
 import { AdvanceForm } from "@/components/dashboard/ops/OpsActions";
 
 export default async function OpsMoneyPage() {
@@ -22,7 +22,6 @@ export default async function OpsMoneyPage() {
         subtitle="Open a booking for margin, or an invoice for family dues."
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Family dues" value={formatCurrency(dues)} hint="Unpaid invoice balance" />
         <DeskKpi label="Unpaid invoices" value={String(unpaid.length)} hint="Open a row for billing" />

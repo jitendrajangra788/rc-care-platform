@@ -4,7 +4,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { OpsHubNav, OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
+import { OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
 import { CallForm, DoctorForm } from "@/components/dashboard/ops/OpsActions";
 
 export default async function OpsClinicalPage() {
@@ -21,7 +21,6 @@ export default async function OpsClinicalPage() {
         subtitle="Open a visit note or call log for the full record."
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Doctor notes" value={String(notes.length)} hint="Open a row for the visit" />
         <DeskKpi label="Call logs" value={String(calls.length)} hint="Open a row for the call" />

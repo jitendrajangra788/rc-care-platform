@@ -3,6 +3,7 @@ import { readDb } from "@/lib/db";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { AuditLogPanel } from "@/components/dashboard/AuditLogPanel";
 import { NotificationsPanel } from "@/components/dashboard/NotificationsPanel";
+import { NotificationPrefsPanel } from "@/components/dashboard/NotificationPrefsPanel";
 import { DeskKpi, SectionNav, supportNav } from "@/components/dashboard/DeskUi";
 
 export default async function AdminNotificationsPage() {
@@ -19,7 +20,12 @@ export default async function AdminNotificationsPage() {
         <DeskKpi label="Unread" value={String(notifications.filter((n) => !n.readAt).length)} hint="Still waiting" />
         <DeskKpi label="Read" value={String(notifications.filter((n) => n.readAt).length)} hint="Already opened" />
       </div>
-      <NotificationsPanel notifications={notifications} />
+      <div className="grid gap-3 xl:grid-cols-[1.3fr_1fr]">
+        <NotificationsPanel notifications={notifications} />
+        <NotificationPrefsPanel
+          events={["sos", "leave_request", "duty", "attendance", "general"]}
+        />
+      </div>
       <AuditLogPanel />
     </div>
   );

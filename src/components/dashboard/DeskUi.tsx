@@ -1,8 +1,23 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { findNavGroup, isNavActive, type NavEntry } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+
+const SectionNavContext = createContext<NavEntry[] | null>(null);
+
+/** Supplies the permission-filtered sidebar so page section tabs mirror it. */
+export function SectionNavProvider({
+  links,
+  children,
+}: {
+  links: NavEntry[];
+  children: React.ReactNode;
+}) {
+  return <SectionNavContext.Provider value={links}>{children}</SectionNavContext.Provider>;
+}
 
 export function DeskKpi({
   label,
@@ -14,10 +29,10 @@ export function DeskKpi({
   hint?: string;
 }) {
   return (
-    <div className="soft-panel rounded-2xl p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-soft">{label}</p>
-      <p className="font-display mt-2 text-3xl tracking-[-0.03em]">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-ink-soft">{hint}</p> : null}
+    <div className="soft-panel rounded-[var(--radius-md)] p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-soft">{label}</p>
+      <p className="font-display mt-1.5 text-2xl tabular-nums tracking-[-0.02em] text-heading">{value}</p>
+      {hint ? <p className="mt-0.5 text-xs text-ink-soft">{hint}</p> : null}
     </div>
   );
 }
@@ -27,24 +42,29 @@ export function SectionNav({
   items,
 }: {
   label: string;
-  items: { href: string; label: string }[];
+  items: { href: string; label: string; match?: string[] }[];
 }) {
   const pathname = usePathname();
+  const links = useContext(SectionNavContext);
+  const group = links ? findNavGroup(links, pathname) : undefined;
+  const navItems = group ? group.children : items;
+  if (navItems.length < 2) return null;
   return (
     <nav
-      aria-label={label}
-      className="flex flex-wrap gap-1 rounded-[var(--radius-md)] border border-[var(--line)] bg-surface p-1"
+      aria-label={group?.label ?? label}
+      className="section-tabs scrollbar-thin flex gap-1 overflow-x-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-surface p-1"
     >
-      {items.map((item) => {
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+      {navItems.map((item) => {
+        const active = isNavActive(pathname, item.href, item.match);
         return (
           <Link
             key={item.href}
             href={item.href}
+            aria-current={active ? "page" : undefined}
             className={cn(
-              "rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-semibold transition",
+              "shrink-0 whitespace-nowrap rounded-[calc(var(--radius-md)-4px)] px-3 py-1.5 text-xs font-semibold transition",
               active
-                ? "bg-primary text-[var(--sidebar-fg)] shadow-sm"
+                ? "bg-primary text-white shadow-sm"
                 : "text-muted hover:bg-[var(--surface-muted)] hover:text-heading",
             )}
           >
@@ -71,18 +91,6 @@ export const opsNav = [
   { href: "/dashboard/admin/schedule", label: "Schedule" },
   { href: "/dashboard/admin/locations", label: "Locations" },
   { href: "/dashboard/admin/ops", label: "Ops Hub" },
-];
-
-export const opsHubNav = [
-  { href: "/dashboard/admin/ops", label: "Overview" },
-  { href: "/dashboard/admin/ops/duties", label: "Today's duties" },
-  { href: "/dashboard/admin/ops/sos", label: "Emergencies" },
-  { href: "/dashboard/admin/ops/leaves", label: "Leave" },
-  { href: "/dashboard/admin/ops/documents", label: "Documents" },
-  { href: "/dashboard/admin/ops/medicines", label: "Medicines" },
-  { href: "/dashboard/admin/ops/money", label: "Money" },
-  { href: "/dashboard/admin/ops/clinical", label: "Doctor & calls" },
-  { href: "/dashboard/admin/ops/audit", label: "Activity log" },
 ];
 
 export const clinicalNav = [

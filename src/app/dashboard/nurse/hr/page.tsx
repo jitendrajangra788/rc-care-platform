@@ -46,7 +46,7 @@ export default async function NurseHrPage() {
           icon={<Wallet className="h-4 w-4" />}
         />
       </div>
-      <NurseExtras leaves={leaves} documents={documents} />
+      <NurseExtras leaves={leaves} documents={documents} leavePolicy={db.settings?.leavePolicy} />
       <NurseMobileDock />
     </div>
   );

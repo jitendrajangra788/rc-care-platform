@@ -6,8 +6,6 @@ import { readDb } from "@/lib/db";
 import { formatDateTime, titleCase } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, RecordFacts, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav } from "@/components/dashboard/ops/OpsDesk";
-
 export default async function OpsCallLogPage({
   params,
 }: {
@@ -32,7 +30,6 @@ export default async function OpsCallLogPage({
         }
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Direction" value={titleCase(call.direction)} hint="Inbound or outbound" />
         <DeskKpi label="Logged by" value={call.createdByName} hint="Desk user" />

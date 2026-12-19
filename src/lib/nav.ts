@@ -33,13 +33,24 @@ export type NavIcon =
   | "clinical"
   | "finance"
   | "operations"
-  | "system";
+  | "system"
+  | "enquiries"
+  | "clients"
+  | "management"
+  | "support"
+  | "documents"
+  | "sos"
+  | "money"
+  | "audit"
+  | "jobs";
 
 export type NavItem = {
   href: string;
   label: string;
   icon: NavIcon;
   permission?: Permission | Permission[];
+  /** Extra path prefixes that belong to this item (detail pages living elsewhere). */
+  match?: string[];
 };
 
 export type NavGroup = {
@@ -56,21 +67,11 @@ export function isNavGroup(entry: NavEntry): entry is NavGroup {
 }
 
 const adminNav: NavEntry[] = [
-  { href: "/dashboard/admin", label: "Overview", icon: "overview" },
-  {
-    id: "crm",
-    label: "CRM",
-    icon: "patients",
-    children: [
-      { href: "/dashboard/admin/patients", label: "Patients", icon: "patients", permission: "patients.read" },
-      { href: "/dashboard/admin/leads", label: "Leads", icon: "leads", permission: "leads.read" },
-      { href: "/dashboard/admin/bookings", label: "Bookings", icon: "bookings", permission: "bookings.read" },
-    ],
-  },
+  { href: "/dashboard/admin", label: "Dashboard", icon: "overview" },
   {
     id: "enquiries",
-    label: "CRM & Enquiries",
-    icon: "leads",
+    label: "Enquiries & Bookings",
+    icon: "enquiries",
     children: [
       {
         href: "/dashboard/admin/home-care-requests",
@@ -78,32 +79,46 @@ const adminNav: NavEntry[] = [
         icon: "request",
         permission: "enquiries.read",
       },
-      {
-        href: "/dashboard/admin/career-applications",
-        label: "Career Applications",
-        icon: "hr",
-        permission: "enquiries.read",
-      },
+      { href: "/dashboard/admin/leads", label: "Callback Leads", icon: "leads", permission: "leads.read" },
+      { href: "/dashboard/admin/bookings", label: "Bookings", icon: "bookings", permission: "bookings.read" },
+    ],
+  },
+  {
+    id: "clients",
+    label: "Clients & Families",
+    icon: "clients",
+    children: [
+      { href: "/dashboard/admin/patients", label: "Patients & Families", icon: "patients", permission: "patients.read" },
     ],
   },
   {
     id: "operations",
-    label: "Operations",
+    label: "Care Operations",
     icon: "operations",
     children: [
+      { href: "/dashboard/admin/ops", label: "Ops Overview", icon: "ops", permission: "ops.read" },
       { href: "/dashboard/admin/schedule", label: "Schedule", icon: "schedule", permission: "schedule.read" },
-      { href: "/dashboard/admin/locations", label: "Locations", icon: "locations", permission: "locations.write" },
-      { href: "/dashboard/admin/ops", label: "Ops Hub", icon: "ops", permission: "ops.read" },
+      { href: "/dashboard/admin/ops/duties", label: "Today's Duties", icon: "duties", permission: "ops.read" },
+      { href: "/dashboard/admin/ops/sos", label: "Emergencies (SOS)", icon: "sos", permission: "ops.read" },
+      { href: "/dashboard/admin/locations", label: "Care Locations", icon: "locations", permission: "locations.write" },
     ],
   },
   {
-    id: "clinical",
-    label: "Clinical",
-    icon: "clinical",
+    id: "care",
+    label: "Care Management",
+    icon: "management",
     children: [
-      { href: "/dashboard/admin/care-plans", label: "Care Plans", icon: "care", permission: "clinical.read" },
+      {
+        href: "/dashboard/admin/care-plans",
+        label: "Care Plans",
+        icon: "care",
+        permission: "clinical.read",
+        match: ["/dashboard/admin/care-reports"],
+      },
       { href: "/dashboard/admin/vitals", label: "Vitals", icon: "vitals", permission: "clinical.read" },
       { href: "/dashboard/admin/medications", label: "Medicine Chart", icon: "medications", permission: "clinical.read" },
+      { href: "/dashboard/admin/ops/medicines", label: "Medicine Reminders", icon: "medications", permission: "ops.read" },
+      { href: "/dashboard/admin/ops/clinical", label: "Doctor & Calls", icon: "clinical", permission: "ops.read" },
     ],
   },
   {
@@ -113,36 +128,52 @@ const adminNav: NavEntry[] = [
     children: [
       { href: "/dashboard/admin/staff", label: "Staff", icon: "staff", permission: "staff.read" },
       { href: "/dashboard/admin/attendance", label: "Attendance", icon: "attendance", permission: "attendance.read" },
-      { href: "/dashboard/admin/payroll", label: "Payroll", icon: "payroll", permission: "payroll.read" },
+      { href: "/dashboard/admin/ops/leaves", label: "Leave Requests", icon: "hr", permission: "ops.read" },
+      { href: "/dashboard/admin/ops/documents", label: "Staff Documents", icon: "documents", permission: "ops.read" },
+      {
+        href: "/dashboard/admin/career-applications",
+        label: "Job Applications",
+        icon: "jobs",
+        permission: "enquiries.read",
+      },
     ],
   },
   {
     id: "finance",
-    label: "Finance",
+    label: "Finance & Payroll",
     icon: "finance",
     children: [
       { href: "/dashboard/admin/billing", label: "Billing", icon: "billing", permission: "billing.read" },
       { href: "/dashboard/admin/payments", label: "Payments", icon: "billing", permission: "payments.read" },
       { href: "/dashboard/admin/expenses", label: "Expenses", icon: "expenses", permission: "expenses.read" },
+      { href: "/dashboard/admin/payroll", label: "Payroll", icon: "payroll", permission: "payroll.read" },
+      {
+        href: "/dashboard/admin/ops/money",
+        label: "Dues & Advances",
+        icon: "money",
+        permission: "ops.read",
+        match: ["/dashboard/admin/ops/advances"],
+      },
     ],
   },
   {
     id: "support",
-    label: "Support",
-    icon: "complaints",
+    label: "Support & Complaints",
+    icon: "support",
     children: [
       { href: "/dashboard/admin/complaints", label: "Complaints", icon: "complaints", permission: "complaints.read" },
       { href: "/dashboard/admin/notifications", label: "Notifications", icon: "notifications", permission: "notifications.read" },
-      { href: "/dashboard/admin/reports", label: "Reports", icon: "reports", permission: "reports.read" },
     ],
   },
   {
     id: "system",
-    label: "System",
+    label: "System Settings",
     icon: "system",
     children: [
-      { href: "/dashboard/admin/users", label: "Users", icon: "users", permission: "users.manage" },
+      { href: "/dashboard/admin/users", label: "Users & Roles", icon: "users", permission: "users.manage" },
       { href: "/dashboard/admin/settings", label: "Settings", icon: "settings", permission: "settings.read" },
+      { href: "/dashboard/admin/reports", label: "Reports", icon: "reports", permission: "reports.read" },
+      { href: "/dashboard/admin/ops/audit", label: "Activity Log", icon: "audit", permission: "ops.read" },
     ],
   },
 ];
@@ -252,11 +283,17 @@ export function flattenNav(entries: NavEntry[]): NavItem[] {
   return out;
 }
 
-export function isNavActive(pathname: string, href: string) {
+function underPath(pathname: string, base: string) {
+  return pathname === base || pathname.startsWith(`${base}/`);
+}
+
+export function isNavActive(pathname: string, href: string, match?: string[]) {
   if (pathname === href) return true;
   if (href === "/book") return false;
+  if (match?.some((m) => underPath(pathname, m))) return true;
   const bases = [
     "/dashboard/admin",
+    "/dashboard/admin/ops",
     "/dashboard/nurse",
     "/dashboard/family",
     "/dashboard/patient",
@@ -266,5 +303,12 @@ export function isNavActive(pathname: string, href: string) {
 }
 
 export function groupHasActive(pathname: string, group: NavGroup) {
-  return group.children.some((c) => isNavActive(pathname, c.href));
+  return group.children.some((c) => isNavActive(pathname, c.href, c.match));
+}
+
+/** Sidebar group that owns the current page, if any. */
+export function findNavGroup(entries: NavEntry[], pathname: string): NavGroup | undefined {
+  return entries.find(
+    (entry): entry is NavGroup => isNavGroup(entry) && groupHasActive(pathname, entry),
+  );
 }

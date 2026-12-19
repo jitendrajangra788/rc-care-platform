@@ -20,7 +20,9 @@ import type {
   CarePlan,
   CareReport,
   Invoice,
+  LeaveRequest,
   MedicationLog,
+  NurseAvailability,
   Patient,
   PaymentRecord,
   Staff,
@@ -33,6 +35,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { reloadAfterSave } from "@/lib/client-refresh";
 import { PageHeader } from "@/components/dashboard/PageHeader";
+import { StaffAssignPanel } from "@/components/dashboard/StaffAssignPanel";
 import { DeskKpi, RecordFacts, SectionNav, crmNav } from "@/components/dashboard/DeskUi";
 import { waLink } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
@@ -74,7 +77,13 @@ export function BookingDetail({
   medications,
   careReports,
   activities,
+  otherBookings = [],
+  leaves = [],
+  availability = [],
 }: {
+  otherBookings?: Booking[];
+  leaves?: LeaveRequest[];
+  availability?: NurseAvailability[];
   booking: Booking;
   staff: Staff[];
   patient?: Patient;
@@ -88,7 +97,7 @@ export function BookingDetail({
   activities: ActivityEvent[];
 }) {
   const [busy, setBusy] = useState(false);
-  const [nurseId, setNurseId] = useState(booking.assignedStaffId || "");
+  const nurseId = booking.assignedStaffId || "";
   const [backupId, setBackupId] = useState(booking.backupStaffId || "");
   const nurse = staff.find((s) => s.id === booking.assignedStaffId);
   const backup = staff.find((s) => s.id === booking.backupStaffId);
@@ -350,35 +359,17 @@ export function BookingDetail({
           <div>
             <h2 className="font-display text-2xl text-heading">Desk actions</h2>
             <div className="mt-3 grid gap-2">
-              <label className="text-xs font-semibold text-muted" htmlFor="booking-nurse">
-                Assign nurse
-              </label>
-              <select
-                id="booking-nurse"
-                className="field"
-                value={nurseId}
-                onChange={(e) => setNurseId(e.target.value)}
-              >
-                <option value="">Unassigned</option>
-                {staff.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} · {s.role}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={busy}
-                onClick={() =>
-                  void patch(
-                    nurseId ? { assignedStaffId: nurseId } : { clearStaff: true },
-                    nurseId ? "Nurse assigned" : "Nurse cleared",
-                  )
-                }
-              >
-                Save assignment
-              </button>
+              {booking.status === "completed" || booking.status === "cancelled" ? (
+                <p className="text-sm text-muted">Staff can’t be changed on a {booking.status} booking.</p>
+              ) : (
+                <StaffAssignPanel
+                  booking={booking}
+                  staff={staff}
+                  otherBookings={otherBookings}
+                  leaves={leaves}
+                  availability={availability}
+                />
+              )}
               <label className="text-xs font-semibold text-muted" htmlFor="booking-backup">
                 Backup staff
               </label>

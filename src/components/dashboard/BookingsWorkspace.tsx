@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { reloadAfterSave } from "@/lib/client-refresh";
+import { ANNOUNCE_RELOAD_MS, reloadAfterSave } from "@/lib/client-refresh";
+import { notifyEvent } from "@/lib/notification-sound";
 import {
   addDays,
   format,
@@ -139,6 +140,7 @@ export function BookingsWorkspace({
   familyUsers = [],
   initialPatientId,
   initialQuery = "",
+  initialNew = false,
 }: {
   bookings: Booking[];
   staff: Staff[];
@@ -147,6 +149,8 @@ export function BookingsWorkspace({
   familyUsers?: SessionUser[];
   initialPatientId?: string;
   initialQuery?: string;
+  /** Open the create form on load (e.g. from a "New booking" link). */
+  initialNew?: boolean;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>("all");
@@ -202,6 +206,27 @@ export function BookingsWorkspace({
     }, 0);
     return () => window.clearTimeout(id);
   }, [initialQuery, bookings]);
+
+  useEffect(() => {
+    if (!initialNew || initialPatientId) return;
+    const id = window.setTimeout(() => {
+      setEditing(null);
+      setForm({
+        ...emptyForm,
+        patientMode: patients.length ? "existing" : "new",
+        patientId: "",
+        patient: emptyPatientForm(),
+      });
+      setPatientSearch("");
+      setWizardStep(1);
+      setConflicts([]);
+      setError("");
+      setOpen(true);
+    }, 0);
+    return () => window.clearTimeout(id);
+    // Open once on load only — not when the patient list refreshes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialNew, initialPatientId]);
 
   const counts = useMemo(() => {
     return {
@@ -580,6 +605,11 @@ export function BookingsWorkspace({
         .filter(Boolean)
         .join(" · ") || undefined,
     );
+    if (form.assignedStaffId && form.assignedStaffId !== editing?.assignedStaffId) {
+      notifyEvent("duty", { dedupeKey: `assign-${data.booking?.id}-${form.assignedStaffId}` });
+      reloadAfterSave(undefined, ANNOUNCE_RELOAD_MS);
+      return;
+    }
     reloadAfterSave();
   }
 

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
-import { notifyDutyAssigned } from "@/lib/notify";
+import { recordAssignmentChange } from "@/lib/assignment";
 import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import {
   defaultShiftTimes,
@@ -373,6 +373,9 @@ export async function POST(req: Request) {
       actorId: session?.id,
       actorName: session?.name,
     });
+    if (session) {
+      recordAssignmentChange(db, booking, undefined, session, "booking.create");
+    }
   }
 
   pushActivity(db, {
@@ -605,6 +608,7 @@ export async function PATCH(req: Request) {
       actorId: session.id,
       actorName: session.name,
     });
+    recordAssignmentChange(db, db.bookings[idx], prevStaffId, session, "booking.update");
   }
 
   pushActivity(db, {

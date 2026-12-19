@@ -4,7 +4,7 @@ import { formatDateTime, titleCase } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { OpsHubNav, OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
+import { OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
 
 export default async function OpsSosPage() {
   await requireOps();
@@ -20,7 +20,6 @@ export default async function OpsSosPage() {
         subtitle="Open an SOS alert for the patient, message, and desk action."
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="All alerts" value={String(alerts.length)} hint="Open a row for the record" />
         <DeskKpi label="Open" value={String(open)} hint="Needs desk action" />

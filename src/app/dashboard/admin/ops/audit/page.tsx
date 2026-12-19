@@ -4,7 +4,7 @@ import { formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { OpsHubNav, OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
+import { OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
 
 export default async function OpsAuditPage() {
   await requireOps();
@@ -19,7 +19,6 @@ export default async function OpsAuditPage() {
         subtitle="Open a row to see who changed what, and when."
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Events" value={String(logs.length)} hint="Open a row for the record" />
         <DeskKpi label="Actors" value={String(new Set(logs.map((l) => l.actorName || "system")).size)} hint="People on the log" />

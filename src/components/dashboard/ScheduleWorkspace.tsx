@@ -1,6 +1,6 @@
 "use client";
-import { reloadAfterSave } from "@/lib/client-refresh";
-
+import { ANNOUNCE_RELOAD_MS, reloadAfterSave } from "@/lib/client-refresh";
+import { notifyEvent } from "@/lib/notification-sound";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
@@ -62,6 +62,12 @@ import {
   parseCellDropId,
   shortPatientName,
 } from "@/components/dashboard/schedule/utils";
+
+/** Success chime + voice for a new/changed assignment, then reload. */
+function announceAssigned(bookingId: string, staffId: string) {
+  notifyEvent("duty", { dedupeKey: `assign-${bookingId}-${staffId}` });
+  reloadAfterSave(undefined, ANNOUNCE_RELOAD_MS);
+}
 
 export function ScheduleWorkspace({
   bookings,
@@ -256,6 +262,10 @@ export function ScheduleWorkspace({
       action === "reassign" ? "Duty reassigned" : "Schedule saved",
       selectedBooking.id,
     );
+    if (assignStaffId && assignStaffId !== selectedBooking.assignedStaffId) {
+      announceAssigned(selectedBooking.id, assignStaffId);
+      return;
+    }
     reloadAfterSave();
   }
 
@@ -304,7 +314,7 @@ export function ScheduleWorkspace({
       return;
     }
     toast.success("Duty reassigned", shortPatientName(selectedBooking.patientName));
-    reloadAfterSave();
+    announceAssigned(selectedBooking.id, staffId);
   }
 
   async function markAvailability(
@@ -341,7 +351,7 @@ export function ScheduleWorkspace({
       return;
     }
     toast.success(action === "reassign" ? "Duty reassigned" : "Duty assigned", bookingId);
-    reloadAfterSave();
+    announceAssigned(bookingId, staffId);
   }
 
   function onDragStart(event: DragStartEvent) {

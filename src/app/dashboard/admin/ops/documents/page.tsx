@@ -4,7 +4,7 @@ import { formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { OpsHubNav, OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
+import { OpsPagedList } from "@/components/dashboard/ops/OpsDesk";
 
 export default async function OpsDocumentsPage() {
   await requireOps();
@@ -19,7 +19,6 @@ export default async function OpsDocumentsPage() {
         subtitle="Open a file for staff name, type, and expiry."
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Files" value={String(docs.length)} hint="Open a row for the record" />
         <DeskKpi label="With expiry" value={String(docs.filter((d) => d.expiryDate).length)} hint="Needs date watch" />

@@ -6,8 +6,6 @@ import { readDb } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, RecordFacts, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav } from "@/components/dashboard/ops/OpsDesk";
-
 export default async function OpsAuditDetailPage({
   params,
 }: {
@@ -32,7 +30,6 @@ export default async function OpsAuditDetailPage({
         }
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Action" value={log.action} hint="What changed" />
         <DeskKpi label="Actor" value={log.actorName || "system"} hint="Who did it" />

@@ -3,7 +3,16 @@ import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
 import { saveDataUrlImage, readDb, writeDb, withDbWrite } from "@/lib/db";
-import { notifyDutyAssigned } from "@/lib/notify";
+import { notifyLeaveDecided, notifyLeaveRequested, notifySos } from "@/lib/notify";
+import { recordAssignmentChange } from "@/lib/assignment";
+import {
+  LEAVE_TYPES,
+  isIsoDate,
+  leaveDays,
+  leaveDutyConflicts,
+  overlappingLeave,
+} from "@/lib/leave";
+import { isAdminLike, normalizeRole } from "@/lib/permissions";
 import { refreshAllPerformance } from "@/lib/performance";
 import type {
   CallLog,
@@ -18,19 +27,20 @@ import type {
 export async function GET(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const adminLike = isAdminLike(normalizeRole(session.role));
   const resource = new URL(req.url).searchParams.get("resource");
   const db = await readDb();
   refreshAllPerformance(db);
 
   if (resource === "leaves") {
-    if (session.role === "admin") return NextResponse.json({ leaves: db.leaves });
+    if (adminLike) return NextResponse.json({ leaves: db.leaves });
     const staff = db.staff.find((s) => s.userId === session.id);
     return NextResponse.json({
       leaves: db.leaves.filter((l) => l.staffId === staff?.id),
     });
   }
   if (resource === "documents") {
-    if (session.role === "admin") return NextResponse.json({ documents: db.documents });
+    if (adminLike) return NextResponse.json({ documents: db.documents });
     const staff = db.staff.find((s) => s.userId === session.id);
     return NextResponse.json({
       documents: db.documents.filter((d) => d.staffId === staff?.id),
@@ -76,10 +86,10 @@ export async function GET(req: Request) {
     });
   }
   if (resource === "advances") {
-    if (session.role !== "admin" && session.role !== "nurse") {
+    if (!adminLike && session.role !== "nurse") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    if (session.role === "admin") return NextResponse.json({ advances: db.advances });
+    if (adminLike) return NextResponse.json({ advances: db.advances });
     const staff = db.staff.find((s) => s.userId === session.id);
     return NextResponse.json({
       advances: db.advances.filter((a) => a.staffId === staff?.id),
@@ -121,7 +131,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ callLogs: db.callLogs });
   }
   if (resource === "audit") {
-    if (session.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!adminLike) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     return NextResponse.json({ auditLogs: db.auditLogs });
   }
   if (resource === "roster") {
@@ -136,7 +146,7 @@ export async function GET(req: Request) {
     });
   }
   if (resource === "margin") {
-    if (session.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!adminLike) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const rows = db.bookings.map((b) => {
       const staffPay = b.staffPayPerShift ?? db.staff.find((s) => s.id === b.assignedStaffId)?.salaryPerShift ?? 0;
       return {
@@ -157,16 +167,50 @@ export async function POST(req: Request) {
   return withDbWrite(async () => {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const adminLike = isAdminLike(normalizeRole(session.role));
   const body = await req.json();
   const resource = body.resource as string;
   const db = await readDb();
 
   if (resource === "leave") {
     if (session.role !== "nurse") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    const staff = db.staff.find((s) => s.userId === session.id);
+    const { staffForUser } = await import("@/lib/scope");
+    const staff = staffForUser(db, session);
     if (!staff) return NextResponse.json({ error: "Staff not found" }, { status: 404 });
-    if (!body.fromDate || !body.toDate || !body.reason) {
+    const reason = String(body.reason || "").trim();
+    if (!body.fromDate || !body.toDate || !reason) {
       return NextResponse.json({ error: "fromDate, toDate, reason required" }, { status: 400 });
+    }
+    if (!isIsoDate(body.fromDate) || !isIsoDate(body.toDate)) {
+      return NextResponse.json({ error: "Dates must be YYYY-MM-DD" }, { status: 400 });
+    }
+    const totalDays = leaveDays(body.fromDate, body.toDate);
+    if (totalDays < 1) {
+      return NextResponse.json({ error: "To date must be on or after from date" }, { status: 400 });
+    }
+    if (totalDays > 90) {
+      return NextResponse.json({ error: "A single leave request can cover at most 90 days" }, { status: 400 });
+    }
+    const clash = overlappingLeave(db.leaves, staff.id, body.fromDate, body.toDate);
+    if (clash) {
+      return NextResponse.json(
+        { error: `You already have a ${clash.status} leave ${clash.fromDate} → ${clash.toDate} for these dates.` },
+        { status: 409 },
+      );
+    }
+    const leaveType = LEAVE_TYPES.some((t) => t.id === body.leaveType)
+      ? (body.leaveType as LeaveRequest["leaveType"])
+      : undefined;
+    let documentUrl: string | undefined;
+    if (body.documentDataUrl) {
+      if (String(body.documentDataUrl).length > 6_000_000) {
+        return NextResponse.json({ error: "Document too large (max ~4 MB)" }, { status: 413 });
+      }
+      try {
+        documentUrl = await saveDataUrlImage(String(body.documentDataUrl), "documents", `leave-${staff.id}`);
+      } catch {
+        return NextResponse.json({ error: "Document must be an image or PDF" }, { status: 400 });
+      }
     }
     const leave: LeaveRequest = {
       id: `lv-${Date.now()}`,
@@ -174,11 +218,16 @@ export async function POST(req: Request) {
       staffName: staff.name,
       fromDate: body.fromDate,
       toDate: body.toDate,
-      reason: String(body.reason).trim(),
+      reason: reason.slice(0, 1000),
       status: "pending",
       createdAt: new Date().toISOString(),
+      leaveType,
+      totalDays,
+      documentUrl,
+      documentName: documentUrl ? String(body.documentName || "Attachment").slice(0, 120) : undefined,
     };
     db.leaves.unshift(leave);
+    notifyLeaveRequested(db, leave);
     pushActivity(db, {
       kind: "leave",
       title: `Leave request · ${staff.name}`,
@@ -199,11 +248,11 @@ export async function POST(req: Request) {
   }
 
   if (resource === "document") {
-    if (session.role !== "nurse" && session.role !== "admin") {
+    if (session.role !== "nurse" && !adminLike) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const staffId =
-      session.role === "admin" ? body.staffId : db.staff.find((s) => s.userId === session.id)?.id;
+      adminLike ? body.staffId : db.staff.find((s) => s.userId === session.id)?.id;
     if (!staffId || !body.title || !body.fileDataUrl) {
       return NextResponse.json({ error: "staffId, title, file required" }, { status: 400 });
     }
@@ -250,6 +299,7 @@ export async function POST(req: Request) {
       createdAt: new Date().toISOString(),
     };
     db.sosAlerts.unshift(sos);
+    notifySos(db, sos);
     pushActivity(db, {
       kind: "sos",
       title: `SOS · ${booking.patientName}`,
@@ -270,7 +320,7 @@ export async function POST(req: Request) {
   }
 
   if (resource === "med-schedule") {
-    if (session.role !== "admin" && session.role !== "nurse") {
+    if (!adminLike && session.role !== "nurse") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (!body.bookingId || !body.medicineName || !body.dose || !body.times?.length) {
@@ -303,9 +353,12 @@ export async function POST(req: Request) {
   }
 
   if (resource === "advance") {
-    if (session.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!adminLike) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     if (!body.staffId || typeof body.amount !== "number") {
       return NextResponse.json({ error: "staffId and amount required" }, { status: 400 });
+    }
+    if (!(body.amount > 0) || !db.staff.some((s) => s.id === body.staffId)) {
+      return NextResponse.json({ error: "Valid staff and a positive amount required" }, { status: 400 });
     }
     const row: SalaryAdvance = {
       id: `adv-${Date.now()}`,
@@ -328,7 +381,7 @@ export async function POST(req: Request) {
   }
 
   if (resource === "doctor-note") {
-    if (session.role !== "admin" && session.role !== "nurse") {
+    if (!adminLike && session.role !== "nurse") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (!body.bookingId || !body.doctorName || !body.notes) {
@@ -381,35 +434,73 @@ export async function PATCH(req: Request) {
   return withDbWrite(async () => {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const adminLike = isAdminLike(normalizeRole(session.role));
   const body = await req.json();
   const resource = body.resource as string;
   const db = await readDb();
 
   if (resource === "leave") {
-    if (session.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!adminLike) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (body.status !== "approved" && body.status !== "rejected") {
+      return NextResponse.json({ error: "status must be approved or rejected" }, { status: 400 });
+    }
     const idx = db.leaves.findIndex((l) => l.id === body.id);
     if (idx < 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const current = db.leaves[idx];
+    if (current.status !== "pending") {
+      return NextResponse.json(
+        { error: `This request was already ${current.status}.` },
+        { status: 409 },
+      );
+    }
+    const remarks = typeof body.remarks === "string" ? body.remarks.trim().slice(0, 500) : "";
+    if (body.status === "rejected" && !remarks) {
+      return NextResponse.json({ error: "Add a remark when rejecting leave" }, { status: 400 });
+    }
+    // Duties are never cancelled here — admin must confirm and reassign them separately.
+    const conflicts = body.status === "approved" ? leaveDutyConflicts(current, db.bookings) : [];
+    if (conflicts.length && !body.confirmConflicts) {
+      return NextResponse.json(
+        {
+          error: `${conflicts.length} duty(s) overlap this leave. Confirm to approve, then reassign them.`,
+          conflicts: conflicts.map((b) => ({ bookingId: b.id, shift: b.shift, startDate: b.startDate, endDate: b.endDate })),
+        },
+        { status: 409 },
+      );
+    }
     db.leaves[idx] = {
-      ...db.leaves[idx],
+      ...current,
       status: body.status,
       decidedAt: new Date().toISOString(),
+      remarks: remarks || undefined,
+      decidedById: session.id,
+      decidedByName: session.name,
+      totalDays: current.totalDays ?? leaveDays(current.fromDate, current.toDate),
     };
     if (body.status === "approved") {
-      const staff = db.staff.find((s) => s.id === db.leaves[idx].staffId);
+      const staff = db.staff.find((s) => s.id === current.staffId);
       if (staff) staff.status = "leave";
     }
+    notifyLeaveDecided(db, db.leaves[idx]);
     pushAudit(db, {
       action: `leave.${body.status}`,
       entity: body.id,
+      detail: [
+        `${current.staffName} · ${current.fromDate} → ${current.toDate}`,
+        remarks,
+        conflicts.length ? `${conflicts.length} overlapping duty(s) confirmed` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
       actorId: session.id,
       actorName: session.name,
     });
     await writeDb(db);
-    return NextResponse.json({ leave: db.leaves[idx] });
+    return NextResponse.json({ leave: db.leaves[idx], conflicts: conflicts.map((b) => b.id) });
   }
 
   if (resource === "sos") {
-    if (session.role !== "admin" && session.role !== "nurse") {
+    if (!adminLike && session.role !== "nurse") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const idx = db.sosAlerts.findIndex((s) => s.id === body.id);
@@ -424,18 +515,30 @@ export async function PATCH(req: Request) {
   }
 
   if (resource === "advance") {
-    if (session.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!adminLike) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!["open", "deducted", "closed"].includes(body.status)) {
+      return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+    }
     const idx = db.advances.findIndex((a) => a.id === body.id);
     if (idx < 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const before = db.advances[idx].status;
     db.advances[idx] = { ...db.advances[idx], status: body.status };
+    pushAudit(db, {
+      action: `advance.${body.status}`,
+      entity: body.id,
+      detail: `${before} → ${body.status} · ₹${db.advances[idx].amount}`,
+      actorId: session.id,
+      actorName: session.name,
+    });
     await writeDb(db);
     return NextResponse.json({ advance: db.advances[idx] });
   }
 
   if (resource === "backup") {
-    if (session.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!adminLike) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const idx = db.bookings.findIndex((b) => b.id === body.bookingId);
     if (idx < 0) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+    const primaryBefore = db.bookings[idx].assignedStaffId;
     db.bookings[idx] = {
       ...db.bookings[idx],
       backupStaffId: body.backupStaffId || undefined,
@@ -455,6 +558,7 @@ export async function PATCH(req: Request) {
       actorId: session.id,
       actorName: session.name,
     });
+    recordAssignmentChange(db, db.bookings[idx], primaryBefore, session, "backup.swap");
     await writeDb(db);
     return NextResponse.json({ booking: db.bookings[idx] });
   }

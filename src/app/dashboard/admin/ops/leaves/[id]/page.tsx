@@ -3,18 +3,19 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireOps } from "@/lib/auth";
 import { readDb } from "@/lib/db";
-import { formatDate, formatDateTime, titleCase } from "@/lib/format";
+import { formatDate, titleCase } from "@/lib/format";
+import { leaveTotalDays } from "@/lib/leave";
+import { isAdminLike, normalizeRole } from "@/lib/permissions";
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { DeskKpi, RecordFacts, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav } from "@/components/dashboard/ops/OpsDesk";
-import { LeaveActions } from "@/components/dashboard/ops/OpsActions";
+import { DeskKpi, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
+import { LeaveDecisionPanel } from "@/components/dashboard/leave/LeaveDecisionPanel";
 
 export default async function OpsLeaveDetailPage({
   params,
 }: {
   params: Promise<{ id: string }> | { id: string };
 }) {
-  await requireOps();
+  const user = await requireOps();
   const { id } = await Promise.resolve(params);
   const db = await readDb();
   const leave = (db.leaves || []).find((row) => row.id === id);
@@ -24,43 +25,55 @@ export default async function OpsLeaveDetailPage({
   return (
     <div className="dash-stack">
       <PageHeader
-        eyebrow="Ops desk · Leave"
+        eyebrow="Staff & HR · Leave"
         title={leave.staffName}
         subtitle={`${formatDate(leave.fromDate)} → ${formatDate(leave.toDate)}`}
         action={
-          <Link href="/dashboard/admin/ops/leaves" className="btn btn-outline btn-sm">
-            <ArrowLeft className="h-3.5 w-3.5" /> All leave
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {staff ? (
+              <Link href={`/dashboard/admin/staff/${staff.id}`} className="btn btn-outline btn-sm">
+                Staff profile
+              </Link>
+            ) : null}
+            <Link href="/dashboard/admin/ops/leaves" className="btn btn-outline btn-sm">
+              <ArrowLeft className="h-3.5 w-3.5" /> All leave
+            </Link>
+          </div>
         }
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Status" value={titleCase(leave.status)} hint="Desk decision" />
-        <DeskKpi label="From" value={formatDate(leave.fromDate)} hint="Leave start" />
-        <DeskKpi label="To" value={formatDate(leave.toDate)} hint="Leave end" />
-      </div>
-      <section className="soft-panel space-y-3 rounded-[var(--radius-2xl)] p-4">
-        <h2 className="font-display text-2xl text-heading">Leave record</h2>
-        <RecordFacts
-          rows={[
-            {
-              label: "Staff",
-              value: staff ? (
-                <Link href={`/dashboard/admin/staff/${staff.id}`} className="hover:text-primary">
-                  {leave.staffName}
-                </Link>
-              ) : (
-                leave.staffName
-              ),
-            },
-            { label: "Reason", value: leave.reason },
-            { label: "Requested", value: formatDateTime(leave.createdAt) },
-            { label: "Decided", value: leave.decidedAt ? formatDateTime(leave.decidedAt) : "—" },
-            { label: "Status", value: titleCase(leave.status) },
-          ]}
+        <DeskKpi label="Days" value={String(leaveTotalDays(leave))} hint={`${leave.fromDate} → ${leave.toDate}`} />
+        <DeskKpi
+          label="Requests this year"
+          value={String(
+            (db.leaves || []).filter(
+              (l) => l.staffId === leave.staffId && l.fromDate.slice(0, 4) === leave.fromDate.slice(0, 4),
+            ).length,
+          )}
+          hint="Same staff"
         />
-        <LeaveActions id={leave.id} status={leave.status} />
+      </div>
+      <section className="soft-panel rounded-[var(--radius-2xl)] p-4">
+        <LeaveDecisionPanel
+          leave={leave}
+          staff={db.staff.map((s) => ({
+            id: s.id,
+            name: s.name,
+            role: s.role,
+            phone: s.phone,
+            status: s.status,
+            dutyShift: s.dutyShift,
+            performanceScore: s.performanceScore,
+          }))}
+          bookings={db.bookings.filter(
+            (b) => b.assignedStaffId && b.status !== "completed" && b.status !== "cancelled",
+          )}
+          leaves={db.leaves || []}
+          availability={db.nurseAvailability || []}
+          canDecide={isAdminLike(normalizeRole(user.role))}
+        />
       </section>
     </div>
   );

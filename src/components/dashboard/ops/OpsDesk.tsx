@@ -2,42 +2,12 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { SearchX } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { opsHubNav } from "@/components/dashboard/DeskUi";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
+import { SearchInput } from "@/components/ui/SearchInput";
 import { usePagedList } from "@/hooks/usePagedList";
-
-export function OpsHubNav() {
-  const pathname = usePathname();
-  return (
-    <nav
-      aria-label="Ops desk"
-      className="flex flex-wrap gap-1 rounded-[var(--radius-md)] border border-[var(--line)] bg-surface p-1"
-    >
-      {opsHubNav.map((item) => {
-        const active =
-          item.href === "/dashboard/admin/ops"
-            ? pathname === item.href
-            : pathname === item.href || pathname.startsWith(`${item.href}/`);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-semibold transition",
-              active
-                ? "bg-primary text-[var(--sidebar-fg)] shadow-sm"
-                : "text-muted hover:bg-[var(--surface-muted)] hover:text-heading",
-            )}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
 
 export function OpsModuleCard({
   href,
@@ -130,20 +100,21 @@ export function OpsPagedList({
 
   return (
     <div className="space-y-3">
-      <input
-        className="field"
+      <SearchInput
         value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
+        onChange={(value) => {
+          setQuery(value);
           paged.resetPage();
         }}
         placeholder={searchPlaceholder}
         aria-label={searchPlaceholder}
       />
       {paged.rows.length === 0 ? (
-        <p className="rounded-2xl border border-[var(--line)] bg-white px-4 py-6 text-sm text-muted">
-          No matching {noun}.
-        </p>
+        <EmptyState
+          icon={<SearchX className="h-4 w-4" />}
+          title={items.length === 0 ? `No ${noun} yet` : `No matching ${noun}`}
+          description={items.length === 0 ? "New records will appear here." : "Try a different search."}
+        />
       ) : (
         <OpsList>
           {paged.rows.map((item) => (

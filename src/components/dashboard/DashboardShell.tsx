@@ -11,12 +11,17 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ClipboardList,
+  FileBadge,
   FileText,
   FolderOpen,
   Gauge,
   Globe,
+  HandCoins,
+  HeartHandshake,
   HeartPulse,
+  History,
   Inbox,
+  LifeBuoy,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -27,6 +32,7 @@ import {
   Radio,
   Receipt,
   Settings,
+  Siren,
   Stethoscope,
   Syringe,
   UserRound,
@@ -34,6 +40,8 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { isStaffOpsRole, normalizeRole } from "@/lib/permissions";
+import { SectionNavProvider } from "@/components/dashboard/DeskUi";
 import { cn } from "@/lib/utils";
 import {
   flattenNav,
@@ -87,6 +95,15 @@ const icons: Record<NavIcon, React.ComponentType<{ className?: string }>> = {
   finance: Wallet,
   operations: BriefcaseBusiness,
   system: Settings,
+  enquiries: Inbox,
+  clients: HeartHandshake,
+  management: Stethoscope,
+  support: LifeBuoy,
+  documents: FileBadge,
+  sos: Siren,
+  money: HandCoins,
+  audit: History,
+  jobs: BriefcaseBusiness,
 };
 
 const COLLAPSE_KEY = "rc-sidebar-collapsed";
@@ -184,16 +201,27 @@ function DashboardShellInner({
     return () => window.clearTimeout(id);
   }, [pathname, links]);
 
+  function setCollapsedPersist(next: boolean) {
+    setCollapsed(next);
+    try {
+      localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }
+
   function toggleCollapse() {
-    setCollapsed((v) => {
-      const next = !v;
-      try {
-        localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+    setCollapsedPersist(!collapsed);
+  }
+
+  /** From the icon rail: expand the sidebar with this section open. */
+  function expandToGroup(id: string) {
+    setCollapsedPersist(false);
+    const next: Record<string, boolean> = {};
+    for (const entry of links) {
+      if (isNavGroup(entry)) next[entry.id] = entry.id === id;
+    }
+    setOpenGroups(next);
   }
 
   function toggleGroup(id: string) {
@@ -217,29 +245,40 @@ function DashboardShellInner({
     router.refresh();
   }
 
-  function renderLink(link: NavItem, compact: boolean, nested = false) {
-    const Icon = icons[link.icon];
-    const active = mounted && isNavActive(pathname, link.href);
+  function renderLink(
+    link: NavItem,
+    compact: boolean,
+    nested = false,
+    label?: string,
+    iconKey?: NavIcon,
+  ) {
+    const Icon = icons[iconKey ?? link.icon];
+    const active = mounted && isNavActive(pathname, link.href, link.match);
     return (
       <Link
         key={link.href}
         href={link.href}
         prefetch={false}
-        title={compact ? link.label : undefined}
+        title={compact ? (label ?? link.label) : undefined}
         onClick={(e) => {
           e.stopPropagation();
           setOpen(false);
         }}
+        aria-current={active ? "page" : undefined}
         className={cn(
-          "relative z-10 flex items-center gap-2 rounded-xl text-sm font-medium transition pointer-events-auto",
-          compact ? "justify-center px-2 py-2.5" : nested ? "px-3 py-2" : "px-3 py-2.5",
+          "relative z-10 flex items-center gap-2.5 rounded-[10px] font-medium transition pointer-events-auto",
+          compact
+            ? "justify-center px-2 py-2.5 text-sm"
+            : nested
+              ? "px-3 py-[7px] text-[13px]"
+              : "px-3 py-2.5 text-sm",
           active
-            ? "bg-primary text-[var(--sidebar-fg)] shadow-sm"
+            ? "bg-primary text-[var(--sidebar-fg)] shadow-[0_6px_16px_-6px_rgba(8,127,140,0.7)]"
             : "text-[var(--sidebar-fg-muted)] hover:bg-[var(--sidebar-surface)] hover:text-[var(--sidebar-fg)]",
         )}
       >
-        <Icon className={cn("h-4 w-4 shrink-0", nested && "ml-0.5")} />
-        {!compact ? <span>{link.label}</span> : null}
+        <Icon className={cn("shrink-0", nested ? "h-3.5 w-3.5 opacity-80" : "h-4 w-4")} />
+        {!compact ? <span className="truncate">{label ?? link.label}</span> : null}
       </Link>
     );
   }
@@ -258,7 +297,7 @@ function DashboardShellInner({
                 Roshan Care
               </span>
               <p className="sidebar-brand-meta mt-1 text-[10px] font-semibold uppercase tracking-[0.2em]">
-                {user.role} panel
+                {user.role.replace(/_/g, " ")} panel
               </p>
             </>
           )}
@@ -276,32 +315,50 @@ function DashboardShellInner({
             return renderLink(entry, compact);
           }
 
+          // One visible page in a section: link straight to it under the section name.
+          if (entry.children.length === 1) {
+            return renderLink(entry.children[0], compact, false, entry.label, entry.icon);
+          }
+
           const GroupIcon = icons[entry.icon];
           const groupActive = mounted && groupHasActive(pathname, entry);
           const expanded = compact ? false : openGroups[entry.id] === true;
 
           if (compact) {
             return (
-              <div key={entry.id} className="space-y-1">
-                {entry.children.map((child) => renderLink(child, true))}
-              </div>
+              <button
+                key={entry.id}
+                type="button"
+                title={entry.label}
+                aria-label={`Open ${entry.label}`}
+                onClick={() => expandToGroup(entry.id)}
+                className={cn(
+                  "relative z-10 flex w-full cursor-pointer items-center justify-center rounded-[10px] px-2 py-2.5 transition",
+                  groupActive
+                    ? "bg-primary text-[var(--sidebar-fg)]"
+                    : "text-[var(--sidebar-fg-muted)] hover:bg-[var(--sidebar-surface)] hover:text-[var(--sidebar-fg)]",
+                )}
+              >
+                <GroupIcon className="h-4 w-4 shrink-0" />
+              </button>
             );
           }
 
           return (
-            <div key={entry.id} className="relative z-10 pt-1">
+            <div key={entry.id} className="relative z-10 pt-0.5">
               <button
                 type="button"
                 onClick={() => toggleGroup(entry.id)}
+                aria-expanded={expanded}
                 className={cn(
-                  "flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition",
+                  "flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-left text-sm font-semibold transition",
                   groupActive
-                    ? "bg-[var(--sidebar-surface)] text-[var(--sidebar-fg)] ring-1 ring-[color-mix(in_srgb,var(--sidebar-fg)_18%,transparent)]"
+                    ? "bg-[var(--sidebar-surface)] text-[var(--sidebar-fg)]"
                     : "text-[var(--sidebar-fg-soft)] hover:bg-[var(--sidebar-surface)] hover:text-[var(--sidebar-fg)]",
                 )}
               >
                 <GroupIcon className="h-4 w-4 shrink-0" />
-                <span className="flex-1">{entry.label}</span>
+                <span className="flex-1 truncate">{entry.label}</span>
                 <ChevronDown
                   className={cn(
                     "h-4 w-4 shrink-0 transition-transform",
@@ -354,14 +411,15 @@ function DashboardShellInner({
     </div>
   );
 
-  const asideWidth = collapsed ? "lg:w-[4.5rem]" : "lg:w-64";
-  const mainPad = collapsed ? "lg:pl-[4.5rem]" : "lg:pl-64";
+  const asideWidth = collapsed ? "lg:w-[4.5rem]" : "lg:w-[17rem]";
+  const mainPad = collapsed ? "lg:pl-[4.5rem]" : "lg:pl-[17rem]";
 
   return (
     <div
       className={cn(
         "min-h-screen overflow-x-hidden bg-paper",
         user.role === "nurse" && "nurse-ops",
+        isStaffOpsRole(normalizeRole(user.role)) && "admin-ops",
       )}
     >
       <CommandPalette
@@ -458,7 +516,15 @@ function DashboardShellInner({
                 <Badge tone="primary" className="hidden capitalize sm:inline-flex">
                   {user.role}
                 </Badge>
-                <ActivityBell />
+                <ActivityBell
+                  historyHref={
+                    isStaffOpsRole(normalizeRole(user.role))
+                      ? "/dashboard/admin/notifications"
+                      : normalizeRole(user.role) === "nurse"
+                        ? "/dashboard/nurse/profile#notifications"
+                        : undefined
+                  }
+                />
                 <Link
                   href="/"
                   className="hidden items-center gap-1.5 rounded-full bg-paper-2 px-3 py-2 text-xs font-semibold text-heading transition hover:bg-secondary sm:inline-flex"
@@ -471,7 +537,7 @@ function DashboardShellInner({
 
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1 overflow-hidden">
-                <Breadcrumbs />
+                <Breadcrumbs links={links} />
               </div>
               <p className="hidden max-w-[10rem] truncate text-xs text-muted min-[420px]:block md:hidden">
                 {t.welcome},{" "}
@@ -483,7 +549,7 @@ function DashboardShellInner({
 
         <main className="min-w-0 px-3 pb-4 pt-2 md:px-4 md:pb-5 md:pt-2">
           <div className="mx-auto w-full min-w-0 max-w-[1280px] space-y-2 md:space-y-1.5">
-            {children}
+            <SectionNavProvider links={links}>{children}</SectionNavProvider>
           </div>
         </main>
       </div>

@@ -6,7 +6,7 @@ import { formatCurrency, titleCase } from "@/lib/format";
 import { refreshAllPerformance } from "@/lib/performance";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav, OpsList, OpsModuleCard, OpsRow } from "@/components/dashboard/ops/OpsDesk";
+import { OpsList, OpsModuleCard, OpsRow } from "@/components/dashboard/ops/OpsDesk";
 
 export default async function AdminOpsPage() {
   await requireOps();
@@ -35,7 +35,6 @@ export default async function AdminOpsPage() {
         subtitle="Pick a desk, then open a row for the full record. Today's duties, emergencies, leave, and money stay on separate pages."
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
         <DeskKpi label="Today's duties" value={String(active.length)} hint={`${morning} morning · ${night} night done`} />
         <DeskKpi label="Emergencies" value={String(openSos)} hint="Open SOS alerts" />

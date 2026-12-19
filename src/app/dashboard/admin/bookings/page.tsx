@@ -6,8 +6,8 @@ export default async function AdminBookingsPage({
   searchParams,
 }: {
   searchParams?:
-    | Promise<{ patientId?: string; q?: string }>
-    | { patientId?: string; q?: string };
+    | Promise<{ patientId?: string; q?: string; new?: string }>
+    | { patientId?: string; q?: string; new?: string };
 }) {
   const db = await readDb();
   const params = await Promise.resolve(searchParams);
@@ -22,6 +22,7 @@ export default async function AdminBookingsPage({
         patients={db.patients || []}
         initialPatientId={params?.patientId}
         initialQuery={params?.q}
+        initialNew={params?.new === "1"}
       />
     </div>
   );

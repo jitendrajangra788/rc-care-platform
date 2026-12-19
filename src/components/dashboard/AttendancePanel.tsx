@@ -1,5 +1,6 @@
 "use client";
-import { reloadAfterSave } from "@/lib/client-refresh";
+import { ANNOUNCE_RELOAD_MS, reloadAfterSave } from "@/lib/client-refresh";
+import { notifyEvent } from "@/lib/notification-sound";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -486,7 +487,8 @@ export function AttendancePanel({
         );
         toast.success(`${slot} · ${punctuality}`, timingNote);
       }
-      reloadAfterSave();
+      notifyEvent("attendance", { dedupeKey: `attendance-${bookingId}-${slot}-${todayDutyDate()}` });
+      reloadAfterSave(undefined, ANNOUNCE_RELOAD_MS);
     } catch {
       setSaving(false);
       const q = readQueue();

@@ -6,7 +6,6 @@ import {
   CalendarDays,
   ClipboardList,
   HeartPulse,
-  MapPinned,
   Receipt,
   Users,
 } from "lucide-react";
@@ -103,6 +102,7 @@ export default async function AdminDashboardPage() {
   const openSos = (db.sosAlerts || []).filter((s) => s.status === "open").length;
   const pendingLeaves = (db.leaves || []).filter((l) => l.status === "pending").length;
   const newLeads = db.leads.filter((l) => l.status === "new").length;
+  const newHomeCareRequests = (db.homeCareRequests || []).filter((r) => r.status === "new").length;
   const weakGps = db.attendance.filter((a) => a.gpsQuality === "weak").length;
   const activities = (db.activities || []).slice(0, 10);
 
@@ -147,7 +147,7 @@ export default async function AdminDashboardPage() {
     alerts.push({
       title: `${openSos} open SOS`,
       detail: "Emergency desk needs response",
-      href: "/dashboard/admin/ops",
+      href: "/dashboard/admin/ops/sos",
       tone: "danger",
     });
   if (urgentBookings.length > 0)
@@ -161,7 +161,7 @@ export default async function AdminDashboardPage() {
     alerts.push({
       title: `${pendingLeaves} leave requests`,
       detail: "Pending HR approval",
-      href: "/dashboard/admin/ops",
+      href: "/dashboard/admin/ops/leaves",
       tone: "warning",
     });
   if (unpaidInvoices > 0)
@@ -170,6 +170,13 @@ export default async function AdminDashboardPage() {
       detail: `${formatCurrency(outstanding)} due`,
       href: "/dashboard/admin/billing",
       tone: "warning",
+    });
+  if (newHomeCareRequests > 0)
+    alerts.push({
+      title: `${newHomeCareRequests} new care requests`,
+      detail: "Website home care enquiries",
+      href: "/dashboard/admin/home-care-requests",
+      tone: "primary",
     });
   if (newLeads > 0)
     alerts.push({
@@ -193,47 +200,25 @@ export default async function AdminDashboardPage() {
       tone: "warning",
     });
 
-  const shortcuts = [
-    { href: "/dashboard/admin/bookings", label: "Bookings", icon: CalendarDays },
-    { href: "/dashboard/admin/schedule", label: "Schedule", icon: ClipboardList },
-    { href: "/dashboard/admin/staff", label: "Staff", icon: Users },
-    { href: "/dashboard/admin/attendance", label: "Attendance", icon: MapPinned },
-    { href: "/dashboard/admin/billing", label: "Billing", icon: Receipt },
-  ] as const;
-
   return (
-    <div className="dash-stack !gap-1.5 md:!gap-2">
+    <div className="dash-stack">
       <PageHeader
-        eyebrow="Admin"
+        eyebrow="Dashboard"
         title={session?.name ? `Welcome, ${session.name.split(" ")[0]}` : "Welcome back"}
-        subtitle={`${deskDate} · ${totalPatients} patients · ${todayActiveDuties.length} ${todayActiveDuties.length === 1 ? "duty" : "duties"} today`}
+        subtitle={deskDate}
         action={
           <div className="flex flex-wrap items-center gap-1.5">
             <Link href="/dashboard/admin/schedule" className="btn btn-outline btn-sm hidden sm:inline-flex">
-              Schedule
+              <CalendarDays className="h-3.5 w-3.5" /> Schedule
             </Link>
-            <Link href="/dashboard/admin/bookings" className="btn btn-primary btn-sm">
+            <Link href="/dashboard/admin/bookings?new=1" className="btn btn-primary btn-sm">
               New booking <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         }
       />
 
-      {/* Compact shortcut rail */}
-      <div className="chip-rail -mx-0.5 overflow-x-auto px-0.5 pb-0.5">
-        {shortcuts.map(({ href, label, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-semibold text-heading shadow-[var(--shadow-xs)] transition hover:border-primary/30 hover:bg-[var(--primary-soft)]"
-          >
-            <Icon className="h-3.5 w-3.5 text-primary" />
-            {label}
-          </Link>
-        ))}
-      </div>
-
-      <div className="dash-grid-stats cols-4">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
         <StatCard
           label="Patients"
           value={String(totalPatients)}
@@ -268,6 +253,7 @@ export default async function AdminDashboardPage() {
           hint={`${unpaidInvoices} open · ${formatCurrency(revenue)} paid`}
           tone={outstanding > 0 ? "warning" : "default"}
           icon={<Receipt className="h-3.5 w-3.5" />}
+          className="col-span-2 md:col-span-1"
         />
       </div>
 
@@ -407,7 +393,7 @@ export default async function AdminDashboardPage() {
         </Panel>
       </div>
 
-      <Panel title="Recent activity" subtitle={`${totalBookings} bookings on record`}>
+      <Panel title="Recent activity" subtitle="Latest desk events">
         {activities.length === 0 ? (
           <EmptyState title="No activity yet" description="Ops feed fills as teams work." />
         ) : (

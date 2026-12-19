@@ -6,8 +6,6 @@ import { readDb } from "@/lib/db";
 import { formatDate, formatDateTime, titleCase } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, RecordFacts, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav } from "@/components/dashboard/ops/OpsDesk";
-
 export default async function OpsDocumentDetailPage({
   params,
 }: {
@@ -33,7 +31,6 @@ export default async function OpsDocumentDetailPage({
         }
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Type" value={titleCase(doc.kind)} hint="File kind" />
         <DeskKpi label="Staff" value={staff?.name || doc.staffId} hint="Owner" />

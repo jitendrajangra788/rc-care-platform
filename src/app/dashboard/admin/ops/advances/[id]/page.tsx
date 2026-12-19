@@ -6,7 +6,6 @@ import { readDb } from "@/lib/db";
 import { formatCurrency, formatDateTime, titleCase } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, RecordFacts, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav } from "@/components/dashboard/ops/OpsDesk";
 import { AdvanceDeductButton } from "@/components/dashboard/ops/OpsActions";
 
 export default async function OpsAdvanceDetailPage({
@@ -34,7 +33,6 @@ export default async function OpsAdvanceDetailPage({
         }
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <DeskKpi label="Amount" value={formatCurrency(advance.amount)} hint="Advance paid" />
         <DeskKpi label="Status" value={titleCase(advance.status)} hint="Open or deducted" />

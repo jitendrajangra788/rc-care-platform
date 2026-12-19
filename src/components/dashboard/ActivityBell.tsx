@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, Siren, X } from "lucide-react";
 import type { ActivityEvent, AppNotification } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
-  playNotificationSound,
-  readLocalSoundPref,
+  notificationKindToEvent,
+  notifyEvent,
+  setOrgSoundDefault,
   unlockNotificationSound,
+  type NotifyEvent,
 } from "@/lib/notification-sound";
 
 type BellItem = {
@@ -20,7 +22,17 @@ type BellItem = {
   createdAt: string;
   unread: boolean;
   source: "notification" | "activity";
+  event: NotifyEvent;
 };
+
+const EVENT_PRIORITY: NotifyEvent[] = [
+  "sos",
+  "duty",
+  "leave_request",
+  "leave_decision",
+  "attendance",
+  "general",
+];
 
 function sameAlert(
   note: { title: string; href?: string; createdAt: string },
@@ -33,15 +45,22 @@ function sameAlert(
   return Boolean(note.href && activity.href && note.href === activity.href);
 }
 
-export function ActivityBell() {
+function activityEvent(kind?: string): NotifyEvent {
+  if (kind === "sos") return "sos";
+  if (kind === "leave") return "leave_request";
+  return "general";
+}
+
+export function ActivityBell({ historyHref }: { historyHref?: string }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<BellItem[]>([]);
   const [unread, setUnread] = useState(0);
+  const [sos, setSos] = useState<BellItem | null>(null);
   const loading = useRef(false);
   const openRef = useRef(false);
   const primed = useRef(false);
-  const lastUnread = useRef(0);
-  const soundOn = useRef(true);
+  const seen = useRef<Set<string>>(new Set());
+  const dismissedSos = useRef<Set<string>>(new Set());
 
   const load = useCallback(async (full = false) => {
     if (loading.current) return;
@@ -53,8 +72,7 @@ export function ActivityBell() {
       ]);
       const notes = noteRes.ok ? await noteRes.json() : { notifications: [], unread: 0 };
       const acts = actRes.ok ? await actRes.json() : { activities: [], unread: 0 };
-      const localPref = readLocalSoundPref();
-      soundOn.current = localPref ?? notes.notificationSound !== false;
+      setOrgSoundDefault(notes.notificationSound !== false);
 
       const notifications: AppNotification[] = notes.notifications || [];
       const activities: Array<ActivityEvent & { unread?: boolean }> = acts.activities || [];
@@ -63,38 +81,45 @@ export function ActivityBell() {
       );
       const noteUnread = Number(notes.unread || notifications.filter((n) => !n.readAt).length || 0);
       const actUnread = uniqueActivities.filter((a) => a.unread).length;
-      const nextUnread = noteUnread + actUnread;
+      setUnread(noteUnread + actUnread);
 
-      if (primed.current && nextUnread > lastUnread.current && soundOn.current) {
-        playNotificationSound();
+      const merged: BellItem[] = [
+        ...notifications.map((n) => ({
+          id: `n-${n.id}`,
+          title: n.title,
+          detail: n.body,
+          href: n.href,
+          createdAt: n.createdAt,
+          unread: !n.readAt,
+          source: "notification" as const,
+          event: notificationKindToEvent(n.kind),
+        })),
+        ...uniqueActivities.map((a) => ({
+          id: `a-${a.id}`,
+          title: a.title,
+          detail: a.detail,
+          href: a.href,
+          createdAt: a.createdAt,
+          unread: Boolean(a.unread),
+          source: "activity" as const,
+          event: activityEvent(a.kind),
+        })),
+      ].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+
+      const fresh = merged.filter((item) => item.unread && !seen.current.has(item.id));
+      for (const item of merged) seen.current.add(item.id);
+      if (primed.current && fresh.length) {
+        const top = EVENT_PRIORITY.map((ev) => fresh.find((f) => f.event === ev)).find(Boolean);
+        if (top) notifyEvent(top.event, { dedupeKey: top.id });
       }
       primed.current = true;
-      lastUnread.current = nextUnread;
-      setUnread(nextUnread);
 
-      if (full || openRef.current) {
-        const merged: BellItem[] = [
-          ...notifications.map((n) => ({
-            id: `n-${n.id}`,
-            title: n.title,
-            detail: n.body,
-            href: n.href,
-            createdAt: n.createdAt,
-            unread: !n.readAt,
-            source: "notification" as const,
-          })),
-          ...uniqueActivities.map((a) => ({
-            id: `a-${a.id}`,
-            title: a.title,
-            detail: a.detail,
-            href: a.href,
-            createdAt: a.createdAt,
-            unread: Boolean(a.unread),
-            source: "activity" as const,
-          })),
-        ].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
-        setItems(merged);
-      }
+      const openSos = merged.find(
+        (item) => item.event === "sos" && item.unread && !dismissedSos.current.has(item.id),
+      );
+      setSos(openSos || null);
+
+      if (full || openRef.current) setItems(merged);
     } finally {
       loading.current = false;
     }
@@ -104,11 +129,6 @@ export function ActivityBell() {
     const unlock = () => unlockNotificationSound();
     window.addEventListener("pointerdown", unlock, { once: true });
     window.addEventListener("keydown", unlock, { once: true });
-    const onPref = () => {
-      const localPref = readLocalSoundPref();
-      if (localPref !== null) soundOn.current = localPref;
-    };
-    window.addEventListener("rc-notification-sound", onPref);
 
     const boot = window.setTimeout(() => void load(false), 800);
     const t = window.setInterval(() => {
@@ -124,13 +144,11 @@ export function ActivityBell() {
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
-      window.removeEventListener("rc-notification-sound", onPref);
     };
   }, [load]);
 
   async function markAllRead() {
     setUnread(0);
-    lastUnread.current = 0;
     await Promise.all([
       fetch("/api/notifications", {
         method: "PATCH",
@@ -145,8 +163,50 @@ export function ActivityBell() {
     ]);
   }
 
+  function closePanel() {
+    openRef.current = false;
+    setOpen(false);
+  }
+
   return (
     <div className="relative">
+      {sos ? (
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-3 z-[60] mx-auto flex max-w-xl items-center gap-3 rounded-[var(--radius-xl)] border-2 border-[var(--danger)] bg-[var(--danger)] px-4 py-3 text-white shadow-[var(--shadow-lg)] motion-safe:animate-pulse"
+        >
+          <Siren className="h-6 w-6 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold uppercase tracking-wide">{sos.title}</p>
+            <p className="truncate text-xs opacity-90">{sos.detail || formatDateTime(sos.createdAt)}</p>
+          </div>
+          {sos.href ? (
+            <Link
+              href={sos.href}
+              prefetch={false}
+              className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[var(--danger)]"
+              onClick={() => {
+                dismissedSos.current.add(sos.id);
+                setSos(null);
+              }}
+            >
+              Open SOS
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            aria-label="Dismiss SOS banner"
+            className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/15"
+            onClick={() => {
+              dismissedSos.current.add(sos.id);
+              setSos(null);
+            }}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
       <button
         type="button"
         onClick={() => {
@@ -160,7 +220,7 @@ export function ActivityBell() {
           }
         }}
         className="relative grid h-10 w-10 place-items-center rounded-full border border-[var(--line)] bg-surface text-heading transition hover:bg-paper-2"
-        aria-label="Notifications"
+        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
       >
         <Bell className="h-4 w-4" />
         {unread > 0 ? (
@@ -176,21 +236,30 @@ export function ActivityBell() {
             type="button"
             className="fixed inset-0 z-40"
             aria-label="Close notifications"
-            onClick={() => {
-              openRef.current = false;
-              setOpen(false);
-            }}
+            onClick={closePanel}
           />
           <div className="fixed inset-x-3 top-[4.5rem] z-50 max-h-[min(70vh,28rem)] overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)] bg-surface shadow-[var(--shadow-lg)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[min(92vw,360px)]">
             <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
               <p className="text-sm font-semibold text-heading">Notifications</p>
-              <button
-                type="button"
-                onClick={() => void markAllRead()}
-                className="text-xs font-semibold text-primary"
-              >
-                Mark read
-              </button>
+              <div className="flex items-center gap-3">
+                {historyHref ? (
+                  <Link
+                    href={historyHref}
+                    prefetch={false}
+                    onClick={closePanel}
+                    className="text-xs font-semibold text-primary"
+                  >
+                    History & sound
+                  </Link>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void markAllRead()}
+                  className="text-xs font-semibold text-primary"
+                >
+                  Mark read
+                </button>
+              </div>
             </div>
             <div className="max-h-[min(60vh,22rem)] overflow-y-auto overscroll-contain">
               {items.length === 0 ? (
@@ -201,13 +270,11 @@ export function ActivityBell() {
                     key={item.id}
                     href={item.href || "#"}
                     prefetch={false}
-                    onClick={() => {
-                      openRef.current = false;
-                      setOpen(false);
-                    }}
+                    onClick={closePanel}
                     className={cn(
                       "block border-b border-[var(--line)] px-4 py-3 transition hover:bg-paper-2",
                       item.unread && "bg-primary/[0.04]",
+                      item.event === "sos" && "border-l-4 border-l-[var(--danger)]",
                     )}
                   >
                     <p className="break-words text-sm font-semibold text-heading">{item.title}</p>

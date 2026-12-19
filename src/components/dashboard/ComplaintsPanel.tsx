@@ -1,13 +1,14 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
-import { MessageSquareWarning } from "lucide-react";
+import { MessageSquareWarning, SearchX } from "lucide-react";
 import type { Complaint } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ListToolbar } from "@/components/ui/ListToolbar";
 import { FormField, Input, Textarea } from "@/components/ui/Input";
 import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
 import { Panel } from "@/components/dashboard/DashboardShell";
@@ -21,7 +22,32 @@ export function ComplaintsPanel({
   canManage?: boolean;
 }) {
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [form, setForm] = useState({ subject: "", message: "" });
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | Complaint["status"]>("all");
+
+  const filters = useMemo(() => {
+    const count = (s: Complaint["status"]) => complaints.filter((c) => c.status === s).length;
+    return [
+      { id: "all", label: `All (${complaints.length})` },
+      { id: "open", label: `Open (${count("open")})` },
+      { id: "in_progress", label: `In progress (${count("in_progress")})` },
+      { id: "resolved", label: `Resolved (${count("resolved")})` },
+      { id: "closed", label: `Closed (${count("closed")})` },
+    ];
+  }, [complaints]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return complaints.filter((c) => {
+      if (statusFilter !== "all" && c.status !== statusFilter) return false;
+      if (!q) return true;
+      return `${c.id} ${c.subject} ${c.message} ${c.raisedByName} ${c.bookingId || ""}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [complaints, query, statusFilter]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -43,11 +69,13 @@ export function ComplaintsPanel({
   }
 
   async function updateStatus(id: string, status: Complaint["status"]) {
+    setBusyId(id);
     const res = await fetch("/api/complaints", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status }),
     });
+    setBusyId(null);
     if (!res.ok) {
       const data = await res.json();
       toast.error("Update failed", data.error);
@@ -82,32 +110,39 @@ export function ComplaintsPanel({
         </form>
       </Panel>
 
-      <Panel title="Complaint inbox" subtitle={`${complaints.length} total`}>
+      <Panel title="Complaint inbox" subtitle={`${visible.length} of ${complaints.length} shown`}>
+        {complaints.length > 0 ? (
+          <ListToolbar
+            className="mb-2"
+            query={query}
+            onQueryChange={setQuery}
+            placeholder="Subject, name, booking no…"
+            filters={filters}
+            activeFilter={statusFilter}
+            onFilterChange={(id) => setStatusFilter(id as typeof statusFilter)}
+          />
+        ) : null}
         {complaints.length === 0 ? (
           <EmptyState
             icon={<MessageSquareWarning className="h-5 w-5" />}
             title="No complaints"
             description="Submitted issues will show here with live status."
           />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            icon={<SearchX className="h-4 w-4" />}
+            title="No matching complaints"
+            description="Try a different search or status."
+          />
         ) : (
           <div className="space-y-1.5">
-            {complaints.map((c) => (
+            {visible.map((c) => (
               <ListTile key={c.id} className="animate-dash-in">
                 <ListTileHeader>
                   <Link href={`/dashboard/admin/complaints/${c.id}`} className="font-display text-lg text-heading hover:text-primary">
                     {c.subject}
                   </Link>
-                  <Badge
-                    tone={
-                      c.status === "open"
-                        ? "warning"
-                        : c.status === "resolved"
-                          ? "success"
-                          : "neutral"
-                    }
-                  >
-                    {c.status}
-                  </Badge>
+                  <StatusBadge status={c.status} />
                 </ListTileHeader>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{c.message}</p>
                 <ListTileMeta>
@@ -118,22 +153,29 @@ export function ComplaintsPanel({
                     <Link href={`/dashboard/admin/complaints/${c.id}`} className="btn btn-outline btn-sm">
                       Open
                     </Link>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => updateStatus(c.id, "in_progress")}
-                    >
-                      In progress
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => updateStatus(c.id, "resolved")}
-                    >
-                      Resolve
-                    </Button>
+                    {c.status === "open" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={busyId === c.id}
+                        onClick={() => updateStatus(c.id, "in_progress")}
+                      >
+                        In progress
+                      </Button>
+                    ) : null}
+                    {c.status === "open" || c.status === "in_progress" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        loading={busyId === c.id}
+                        disabled={busyId === c.id}
+                        onClick={() => updateStatus(c.id, "resolved")}
+                      >
+                        Resolve
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </ListTile>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { MonthlySalary, SalaryPayout } from "@/lib/types";
 import { formatINR } from "@/lib/utils";
+import { balanceDue, paidAmount, salaryPayState } from "@/lib/payroll";
 import { usePagedList } from "@/hooks/usePagedList";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -45,10 +46,15 @@ export function NurseSalaryLists({
                       {s.lateDays ? ` · Late ${s.lateDays}` : ""}
                       {s.halfDays ? ` · Half ${s.halfDays}` : ""}
                       {" · "}Net {formatINR(s.netSalary)}
+                      {salaryPayState(s) === "partial"
+                        ? ` · Paid ${formatINR(paidAmount(s))} · Balance ${formatINR(balanceDue(s))}`
+                        : ""}
                     </ListTileMeta>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge tone={s.status === "paid" ? "success" : "warning"}>{s.status}</Badge>
+                    <Badge tone={s.status === "paid" ? "success" : "warning"}>
+                      {salaryPayState(s) === "partial" ? "part paid" : s.status}
+                    </Badge>
                     <Link
                       href={`/dashboard/nurse/salary/slip/${s.id}`}
                       className="btn btn-outline btn-sm"

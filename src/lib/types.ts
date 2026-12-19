@@ -91,6 +91,33 @@ export type MonthlySalary = {
   status: "pending" | "paid";
   createdAt: string;
   paidAt?: string;
+  /** Admin-entered extra duty pay for the month. */
+  extraDutyPay?: number;
+  /** Advance amount recovered from this month. */
+  advanceAdjustment?: number;
+  /** Advances marked deducted once this month is fully paid. */
+  advanceIds?: string[];
+  /** Admin-authorised deductions included in `deductions` (rest is attendance-based). */
+  otherDeductions?: number;
+  deductionNote?: string;
+  bonusNote?: string;
+  /** Payments against net salary; sum never exceeds netSalary. */
+  payments?: SalaryPaymentEntry[];
+  updatedAt?: string;
+};
+
+export type SalaryPaymentMethod = "cash" | "upi" | "bank" | "cheque" | "other";
+
+export type SalaryPaymentEntry = {
+  id: string;
+  amount: number;
+  method: SalaryPaymentMethod;
+  reference?: string;
+  paidOn: string;
+  note?: string;
+  recordedBy: string;
+  recordedByName: string;
+  createdAt: string;
 };
 
 export type BookingStatus =
@@ -133,6 +160,20 @@ export type Booking = {
   /** Configurable duty window (HH:mm). Defaults from shift preset when omitted. */
   shiftStartTime?: string;
   shiftEndTime?: string;
+  /** Staff assign / replace / clear trail, newest first. */
+  assignmentHistory?: AssignmentHistoryEntry[];
+};
+
+export type AssignmentHistoryEntry = {
+  at: string;
+  action: "assign" | "replace" | "clear";
+  staffId?: string;
+  staffName?: string;
+  previousStaffId?: string;
+  previousStaffName?: string;
+  actorId?: string;
+  actorName?: string;
+  source?: string;
 };
 
 export type Patient = {
@@ -245,6 +286,15 @@ export type PaymentRecord = {
   createdAt: string;
 };
 
+export type NotificationKind =
+  | "duty"
+  | "leave_request"
+  | "leave_decision"
+  | "sos"
+  | "attendance"
+  | "payroll"
+  | "general";
+
 export type AppNotification = {
   id: string;
   userId: string;
@@ -253,6 +303,8 @@ export type AppNotification = {
   href?: string;
   readAt?: string;
   createdAt: string;
+  /** Drives sound / voice choice; absent on older rows (treated as general). */
+  kind?: NotificationKind;
 };
 
 export type AppSettings = {
@@ -276,6 +328,8 @@ export type AppSettings = {
   defaultGeofenceM: number;
   /** Play a chime when a new dashboard notification arrives. Default on. */
   notificationSound?: boolean;
+  /** Leave policy text shown to admins and staff. */
+  leavePolicy?: string;
   updatedAt?: string;
 };
 
@@ -386,6 +440,8 @@ export type MedicationLog = {
   createdAt: string;
 };
 
+export type LeaveType = "casual" | "sick" | "emergency" | "personal" | "unpaid" | "other";
+
 export type LeaveRequest = {
   id: string;
   staffId: string;
@@ -396,6 +452,13 @@ export type LeaveRequest = {
   status: "pending" | "approved" | "rejected";
   createdAt: string;
   decidedAt?: string;
+  leaveType?: LeaveType;
+  totalDays?: number;
+  documentUrl?: string;
+  documentName?: string;
+  remarks?: string;
+  decidedById?: string;
+  decidedByName?: string;
 };
 
 export type StaffDocument = {

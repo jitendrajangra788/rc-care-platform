@@ -11,6 +11,8 @@ const statusTone: Record<string, BadgeTone> = {
   pause: "warning",
   paused: "warning",
   leave: "warning",
+  on_leave: "warning",
+  unavailable: "danger",
   new: "primary",
   assigned: "secondary",
   contacted: "secondary",
@@ -23,6 +25,24 @@ const statusTone: Record<string, BadgeTone> = {
   partial: "warning",
   inactive: "neutral",
   converted: "success",
+  urgent: "danger",
+  unassigned: "warning",
+  in_progress: "secondary",
+  acknowledged: "secondary",
+  resolved: "success",
+  closed: "neutral",
+  approved: "success",
+  earned: "secondary",
+  deducted: "neutral",
+  draft: "neutral",
+  under_review: "secondary",
+  shortlisted: "primary",
+  interview_scheduled: "primary",
+  selected: "success",
+  joined: "success",
+  assessment_scheduled: "primary",
+  quotation_sent: "secondary",
+  confirmed: "success",
 };
 
 export function StatusBadge({
@@ -34,11 +54,12 @@ export function StatusBadge({
   className?: string;
   label?: string;
 }) {
-  const key = String(status || "").toLowerCase();
+  const key = String(status || "").trim().toLowerCase().replace(/\s+/g, "_");
   const tone = statusTone[key] || "neutral";
-  const text = label || status.replace(/-/g, " ");
+  const text = label || String(status || "").replace(/[-_]/g, " ");
   return (
     <Badge tone={tone} className={cn("capitalize", className)}>
+      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-80" />
       {text}
     </Badge>
   );

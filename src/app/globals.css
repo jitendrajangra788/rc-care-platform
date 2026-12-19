@@ -1039,6 +1039,109 @@ svg {
   }
 }
 
+/* Admin console theme — staff ops roles only. Set on :root so portalled menus and toasts match;
+   public pages and login never render .admin-ops. */
+:root:has(.admin-ops) {
+  --bg: #f4f7fa;
+  --paper: #f4f7fa;
+  --surface-muted: #f0f4f8;
+  --paper-2: #eef3f7;
+  --heading: #10263b;
+  --ink: #10263b;
+  --muted: #5b6b7c;
+  --ink-soft: #5b6b7c;
+  --line: rgba(16, 38, 59, 0.09);
+  --line-strong: rgba(16, 38, 59, 0.16);
+  --sidebar-bg: #10263b;
+  --sidebar-surface: rgba(255, 255, 255, 0.07);
+  --sidebar-line: rgba(255, 255, 255, 0.08);
+  --sidebar-fg-muted: rgba(255, 255, 255, 0.74);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+  --radius-2xl: 18px;
+  --shadow-xs: 0 1px 2px rgba(16, 38, 59, 0.04);
+  --shadow-sm: 0 1px 3px rgba(16, 38, 59, 0.06), 0 1px 2px rgba(16, 38, 59, 0.04);
+  --shadow-md: 0 10px 28px -10px rgba(16, 38, 59, 0.16);
+  --shadow-focus: 0 0 0 4px rgba(8, 127, 140, 0.18);
+}
+
+:root:has(.admin-ops) .font-display,
+:root:has(.admin-ops) .text-display-xl,
+:root:has(.admin-ops) .text-display-lg,
+:root:has(.admin-ops) .text-display-md {
+  font-family: var(--font-body), var(--font-devanagari), "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.018em;
+  font-weight: 600;
+}
+
+:root:has(.admin-ops) .text-display-lg {
+  font-size: clamp(1.2rem, 1.7vw, 1.5rem);
+  font-weight: 700;
+}
+
+:root:has(.admin-ops) .text-label {
+  letter-spacing: 0.08em;
+}
+
+:root:has(.admin-ops) .dash-stack {
+  gap: 0.75rem;
+}
+
+:root:has(.admin-ops) .soft-panel,
+:root:has(.admin-ops) .list-tile {
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: var(--shadow-xs);
+}
+
+:root:has(.admin-ops) .list-tile:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+:root:has(.admin-ops) .btn {
+  border-radius: var(--radius-sm);
+}
+
+:root:has(.admin-ops) .btn-sm {
+  border-radius: 8px;
+}
+
+:root:has(.admin-ops) .field {
+  border-radius: var(--radius-sm);
+}
+
+:root:has(.admin-ops) table thead th {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+:root:has(.admin-ops) table tbody tr {
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+:root:has(.admin-ops) table tbody tr:hover {
+  background: color-mix(in srgb, var(--primary) 4%, transparent);
+}
+
+.admin-ops .sidebar-rail .sidebar-brand.font-display,
+.admin-ops .sidebar-rail .font-display.sidebar-brand {
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+.section-tabs {
+  scrollbar-width: none;
+}
+
+.section-tabs::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
   .animate-rise-delay,

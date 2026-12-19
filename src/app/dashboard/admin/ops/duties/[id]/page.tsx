@@ -8,7 +8,6 @@ import { formatDate, formatPhone, titleCase } from "@/lib/format";
 import { waLink, waTemplates } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { DeskKpi, RecordFacts, SectionNav, opsNav } from "@/components/dashboard/DeskUi";
-import { OpsHubNav } from "@/components/dashboard/ops/OpsDesk";
 import { DutyBackupForm } from "@/components/dashboard/ops/OpsActions";
 
 export default async function OpsDutyDetailPage({
@@ -39,7 +38,6 @@ export default async function OpsDutyDetailPage({
         }
       />
       <SectionNav label="Operations" items={opsNav} />
-      <OpsHubNav />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
         <DeskKpi label="Status" value={titleCase(booking.status)} hint="Booking stage" />
         <DeskKpi label="Morning" value={progress.morningDone ? "Done" : "Pending"} hint="First mark today" />

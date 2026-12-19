@@ -29,6 +29,7 @@ export default async function AdminPayrollPage({
       <PayrollWorkspace
         salaries={db.monthlySalaries || []}
         advances={db.advances || []}
+        referrals={db.staffReferrals || []}
         staff={db.staff.map((s) => ({
           id: s.id,
           name: s.name,

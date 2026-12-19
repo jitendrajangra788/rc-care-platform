@@ -268,11 +268,10 @@ export function StaffFormModal({
               <input
                 className="field"
                 type="number"
-                min={1}
-                placeholder="Per-shift salary *"
+                min={0}
+                placeholder="Per-shift salary (optional)"
                 value={form.salaryPerShift}
                 onChange={(e) => setForm({ ...form, salaryPerShift: e.target.value })}
-                required
               />
             </div>
             <input

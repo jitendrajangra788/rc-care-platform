@@ -330,6 +330,8 @@ export type AppSettings = {
   notificationSound?: boolean;
   /** Leave policy text shown to admins and staff. */
   leavePolicy?: string;
+  /** Allow staff to mark attendance with a photo only when GPS fails or is outside geofence. */
+  allowPhotoOnlyAttendance?: boolean;
   updatedAt?: string;
 };
 
@@ -503,6 +505,25 @@ export type SalaryAdvance = {
   amount: number;
   reason: string;
   status: "open" | "deducted" | "closed";
+  createdAt: string;
+};
+
+export type StaffReferral = {
+  id: string;
+  referrerStaffId: string;
+  referrerStaffName: string;
+  referredStaffId?: string;
+  referredName: string;
+  referredPhone?: string;
+  referredRole?: string;
+  note?: string;
+  amount: number;
+  status: "pending" | "paid";
+  paidAt?: string;
+  paymentMethod?: SalaryPaymentMethod;
+  paymentReference?: string;
+  paidBy?: string;
+  paidByName?: string;
   createdAt: string;
 };
 
@@ -716,6 +737,7 @@ export type DbShape = {
   sosAlerts: SosAlert[];
   medSchedules: MedSchedule[];
   advances: SalaryAdvance[];
+  staffReferrals?: StaffReferral[];
   doctorNotes: DoctorNote[];
   callLogs: CallLog[];
   auditLogs: AuditLog[];

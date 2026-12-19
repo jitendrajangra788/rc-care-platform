@@ -260,9 +260,7 @@ export async function POST(req: Request) {
     quality = "good";
     if (!photoDataUrl?.startsWith("data:image/")) photoDataUrl = ADMIN_PLACEHOLDER_PNG;
   } else {
-    if (typeof body.lat !== "number" || typeof body.lng !== "number") {
-      return NextResponse.json({ error: "lat, lng required" }, { status: 400 });
-    }
+    const allowPhotoOnly = Boolean(db.settings?.allowPhotoOnlyAttendance);
     if (!photoDataUrl?.startsWith("data:image/")) {
       return NextResponse.json({ error: "Site photo is required" }, { status: 400 });
     }
@@ -277,20 +275,25 @@ export async function POST(req: Request) {
       }
     }
 
-    if (body.pinCareSite) {
+    const hasCoords = typeof body.lat === "number" && typeof body.lng === "number";
+    if (!hasCoords && !allowPhotoOnly) {
+      return NextResponse.json({ error: "lat, lng required" }, { status: 400 });
+    }
+
+    if (body.pinCareSite && hasCoords) {
       booking.lat = body.lat;
       booking.lng = body.lng;
       if (!booking.geofenceRadiusM) booking.geofenceRadiusM = DEFAULT_GEOFENCE_M;
     }
 
-    if (typeof booking.lat !== "number" || typeof booking.lng !== "number") {
+    if (!allowPhotoOnly && (typeof booking.lat !== "number" || typeof booking.lng !== "number")) {
       return NextResponse.json(
         { error: "Care location GPS not set for this booking. Ask admin to set it." },
         { status: 400 },
       );
     }
 
-    if (!body.demoForceOnSite && !isUsableGps(body.accuracy)) {
+    if (!allowPhotoOnly && !body.demoForceOnSite && !isUsableGps(body.accuracy)) {
       return NextResponse.json(
         {
           error: `GPS accurate nahi (±${Math.round(body.accuracy || 0)}m). Phone settings me Location → High accuracy on karke Refresh GPS karo. Network location se present nahi lagega.`,
@@ -301,15 +304,15 @@ export async function POST(req: Request) {
       );
     }
 
-    lat = body.lat;
-    lng = body.lng;
-    if (body.demoForceOnSite) {
+    lat = hasCoords ? body.lat! : typeof booking.lat === "number" ? booking.lat : 0;
+    lng = hasCoords ? body.lng! : typeof booking.lng === "number" ? booking.lng : 0;
+    if (body.demoForceOnSite && typeof booking.lat === "number" && typeof booking.lng === "number") {
       lat = booking.lat;
       lng = booking.lng;
     }
 
     const lastForStaff = db.attendance.find((a) => a.staffId === staff!.id);
-    if (!body.demoForceOnSite && isImpossibleJump(lastForStaff, lat, lng)) {
+    if (!allowPhotoOnly && !body.demoForceOnSite && isImpossibleJump(lastForStaff, lat, lng)) {
       return NextResponse.json(
         {
           error:
@@ -319,9 +322,11 @@ export async function POST(req: Request) {
       );
     }
 
-    dist = distanceMeters(lat, lng, booking.lat, booking.lng);
+    if (typeof booking.lat === "number" && typeof booking.lng === "number" && hasCoords) {
+      dist = distanceMeters(lat, lng, booking.lat, booking.lng);
+    }
     const radius = effectiveGeofenceM(booking.geofenceRadiusM, body.accuracy);
-    if (dist > radius) {
+    if (!allowPhotoOnly && dist > radius) {
       return NextResponse.json(
         {
           error: `You are ${Math.round(dist)}m away. Present only allowed within ${radius}m of care address.`,

@@ -4,9 +4,6 @@ import {
   Bar,
   CartesianGrid,
   ComposedChart,
-  Funnel,
-  FunnelChart,
-  LabelList,
   Legend,
   Line,
   ResponsiveContainer,
@@ -114,26 +111,32 @@ export function LeadFunnelChart({ data }: { data: FunnelPoint[] }) {
     );
   }
 
+  const max = Math.max(...data.map((d) => d.value), 1);
+  const first = data[0]?.value || 0;
+
   return (
-    <div className="h-44 w-full min-w-0 sm:h-52 lg:h-56">
-      <ResponsiveContainer width="100%" height="100%">
-        <FunnelChart>
-          <Tooltip
-            contentStyle={tooltipStyle}
-            formatter={(value) => [`${value}`, "Leads"]}
-          />
-          <Funnel dataKey="value" data={data} isAnimationActive>
-            <LabelList
-              position="right"
-              fill={colors.heading}
-              stroke="none"
-              dataKey="name"
-              style={{ fontSize: 11, fontWeight: 600 }}
-            />
-          </Funnel>
-        </FunnelChart>
-      </ResponsiveContainer>
-    </div>
+    <ul className="w-full min-w-0 space-y-3 py-1 sm:py-2">
+      {data.map((d, i) => {
+        const pct = first > 0 && i > 0 ? Math.round((d.value / first) * 100) : null;
+        return (
+          <li key={d.name} className="min-w-0">
+            <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+              <span className="font-semibold text-heading">{d.name}</span>
+              <span className="text-muted">
+                <span className="font-semibold text-heading">{d.value}</span>
+                {pct !== null ? ` · ${pct}%` : ""}
+              </span>
+            </div>
+            <div className="h-3 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${Math.max((d.value / max) * 100, d.value > 0 ? 4 : 0)}%`, background: d.fill }}
+              />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

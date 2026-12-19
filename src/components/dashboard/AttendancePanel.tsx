@@ -113,10 +113,12 @@ export function AttendancePanel({
   duties,
   history,
   salaryPerShift = 700,
+  allowPhotoOnlyAttendance = false,
 }: {
   duties: Duty[];
   history: Attendance[];
   salaryPerShift?: number;
+  allowPhotoOnlyAttendance?: boolean;
 }) {
   const dutyDate = todayDutyDate();
   const [bookingId, setBookingId] = useState(duties[0]?.id || "");
@@ -177,15 +179,15 @@ export function AttendancePanel({
 
   const pinOk = !needsPin || sitePin.replace(/\D/g, "").length >= 4;
 
-  const requirementsReason = !gps
+  const requirementsReason = !gps && !allowPhotoOnlyAttendance
     ? "Refresh GPS to verify your location."
     : !pinOk
       ? "Enter the 4–6 digit care site PIN."
       : !photoDataUrl
         ? `Capture the ${nextSlot === "evening" || nextSlot === "night" ? "night" : nextSlot === "visit" ? "visit" : "morning"} attendance photo.`
-        : gps && !usableGps && !demoForce
+        : !allowPhotoOnlyAttendance && gps && !usableGps && !demoForce
           ? "GPS accurate nahi hai. Phone me Location → High accuracy on karke Refresh GPS dabayein."
-          : farAway && !demoForce
+          : !allowPhotoOnlyAttendance && farAway && !demoForce
             ? cityMismatch
               ? "Aapka GPS aur care site alag shehar me hain. Site par khade hokar High accuracy GPS se dubara try karo."
               : "Aap care site ke fence se bahar ho. Thoda site ke paas aakar Refresh GPS karo."
@@ -390,7 +392,7 @@ export function AttendancePanel({
       toast.info("Select a duty first");
       return;
     }
-    if (!gps) {
+    if (!gps && !allowPhotoOnlyAttendance) {
       toast.info("Turn on GPS first", "Tap Refresh GPS");
       return;
     }
@@ -413,14 +415,14 @@ export function AttendancePanel({
       toast.info("Duty already complete", "Aaj morning + night dono ho chuke hain");
       return;
     }
-    if (!demoForce && !opts?.forceDemo && !isUsableGps(gps.accuracy)) {
+    if (!allowPhotoOnlyAttendance && !demoForce && !opts?.forceDemo && (!gps || !isUsableGps(gps.accuracy))) {
       toast.error(
         "GPS accurate nahi",
         "Phone me Location High accuracy on karke Refresh GPS karo. Network location se present nahi lagega.",
       );
       return;
     }
-    if (!demoForce && !opts?.forceDemo && !opts?.pinCareSite && within === false) {
+    if (!allowPhotoOnlyAttendance && !demoForce && !opts?.forceDemo && !opts?.pinCareSite && within === false) {
       toast.error(
         "Site ke bahar",
         distance != null
@@ -435,9 +437,9 @@ export function AttendancePanel({
 
     const payload: QueuedPresent = {
       bookingId,
-      lat: gps.lat,
-      lng: gps.lng,
-      accuracy: gps.accuracy,
+      lat: gps?.lat ?? 0,
+      lng: gps?.lng ?? 0,
+      accuracy: gps?.accuracy,
       photoDataUrl,
       type: slot,
       demoForceOnSite: useDemo,
@@ -460,7 +462,7 @@ export function AttendancePanel({
         toast.error(`${slot} present failed`, data.error || "Try again");
         return;
       }
-      if (pinCareSite) {
+      if (pinCareSite && gps) {
         setSiteOverride({ bookingId, lat: gps.lat, lng: gps.lng });
         setDemoForce(false);
       }
@@ -799,6 +801,11 @@ export function AttendancePanel({
                           ? `Verified · aap site par ho · ${formatDistance(distance!)} (fence ${radius}m)`
                           : `Site se bahar · ${formatDistance(distance!)} door`}
                 </div>
+                {allowPhotoOnlyAttendance ? (
+                  <div className="mt-2 rounded-[var(--radius-lg)] bg-[var(--success-soft)] px-3 py-2 text-xs font-semibold text-success">
+                    Photo-only attendance admin ne on kiya hai — GPS issue hone par bhi photo click karke present laga sakte ho.
+                  </div>
+                ) : null}
               </section>
 
               {needsPin ? (

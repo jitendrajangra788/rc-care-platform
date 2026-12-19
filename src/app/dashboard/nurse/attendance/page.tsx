@@ -98,6 +98,7 @@ export default async function NurseAttendancePage() {
         duties={desk.activeDuties}
         history={desk.history}
         salaryPerShift={desk.staff?.salaryPerShift || 700}
+        allowPhotoOnlyAttendance={Boolean(db.settings?.allowPhotoOnlyAttendance)}
       />
       <NurseMobileDock />
     </div>

@@ -7,6 +7,7 @@ export const PAYROLL_TABS = [
   { id: "advances", label: "Salary advances" },
   { id: "deductions", label: "Deductions" },
   { id: "bonus", label: "Bonus & incentives" },
+  { id: "referrals", label: "Referrals" },
   { id: "payments", label: "Payment history" },
   { id: "slips", label: "Salary slips" },
   { id: "reports", label: "Payroll reports" },

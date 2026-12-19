@@ -77,7 +77,24 @@ export function PayrollPanel({
         {staff.length === 0 ? (
           <EmptyState title="No staff rates" description="Add staff to configure salary." />
         ) : (
-          <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)]">
+          <>
+          <ul className="space-y-2 md:hidden">
+            {staff.map((s) => (
+              <li key={s.id} className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-white p-3 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <Link href={`/dashboard/admin/staff/${s.id}`} className="font-name min-w-0 truncate font-semibold text-heading hover:text-primary">
+                    {s.name}
+                  </Link>
+                  <span className="shrink-0 text-xs capitalize text-muted">{s.role}</span>
+                </div>
+                <p className="mt-1.5 text-xs text-muted">
+                  Monthly {formatINR(s.salaryMonthly || 0)} · Per shift{" "}
+                  <span className="font-semibold text-heading">{formatINR(s.salaryPerShift || 0)}</span> · Shifts {s.shiftsCompleted}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)] md:block">
             <table className="min-w-full text-left text-sm">
               <thead className="bg-paper-2/80 text-muted">
                 <tr>
@@ -107,6 +124,7 @@ export function PayrollPanel({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
 

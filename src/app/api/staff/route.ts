@@ -49,8 +49,11 @@ export async function POST(req: Request) {
     );
   }
   const dutyShift = isStaffDutyShift(body.dutyShift) ? body.dutyShift : "Morning";
-  if (typeof body.salaryPerShift !== "number" || body.salaryPerShift <= 0) {
-    return NextResponse.json({ error: "Per-shift salary is required" }, { status: 400 });
+  if (
+    body.salaryPerShift !== undefined &&
+    (typeof body.salaryPerShift !== "number" || body.salaryPerShift < 0)
+  ) {
+    return NextResponse.json({ error: "Per-shift salary must be 0 or more" }, { status: 400 });
   }
 
   const email = body.email?.trim().toLowerCase() || `${mobile}@staff.roshancare.in`;
@@ -90,7 +93,7 @@ export async function POST(req: Request) {
     rating: 5,
     shiftsCompleted: 0,
     salaryMonthly: typeof body.salaryMonthly === "number" ? body.salaryMonthly : undefined,
-    salaryPerShift: body.salaryPerShift,
+    salaryPerShift: typeof body.salaryPerShift === "number" ? body.salaryPerShift : 0,
   };
 
   db.users.push(user);
@@ -172,7 +175,9 @@ export async function PATCH(req: Request) {
     salaryMonthly:
       typeof body.salaryMonthly === "number" ? body.salaryMonthly : current.salaryMonthly,
     salaryPerShift:
-      typeof body.salaryPerShift === "number" ? body.salaryPerShift : current.salaryPerShift || 700,
+      typeof body.salaryPerShift === "number" && body.salaryPerShift >= 0
+        ? body.salaryPerShift
+        : current.salaryPerShift ?? 0,
   };
 
   // Ensure login user exists / update

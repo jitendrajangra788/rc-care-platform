@@ -207,8 +207,8 @@ export default async function AdminDashboardPage() {
         title={session?.name ? `Welcome, ${session.name.split(" ")[0]}` : "Welcome back"}
         subtitle={deskDate}
         action={
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Link href="/dashboard/admin/schedule" className="btn btn-outline btn-sm hidden sm:inline-flex">
+          <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <Link href="/dashboard/admin/schedule" className="btn btn-outline btn-sm">
               <CalendarDays className="h-3.5 w-3.5" /> Schedule
             </Link>
             <Link href="/dashboard/admin/bookings?new=1" className="btn btn-primary btn-sm">
@@ -258,13 +258,13 @@ export default async function AdminDashboardPage() {
       </div>
 
       {alerts.length > 0 ? (
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible">
+        <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-wrap">
           {alerts.map((a) => (
             <Link
               key={a.title}
               href={a.href}
               className={cn(
-                "inline-flex min-w-[11rem] shrink-0 items-start gap-1.5 rounded-[0.75rem] border px-2.5 py-2 md:min-w-0 md:flex-1",
+                "flex min-w-0 items-start gap-1.5 rounded-[0.75rem] border px-2.5 py-2 md:flex-1",
                 a.tone === "danger" && "border-danger/25 bg-[var(--danger-soft)]",
                 a.tone === "warning" && "border-warning/25 bg-[var(--warning-soft)]",
                 a.tone === "primary" && "border-primary/25 bg-[var(--primary-soft)]",

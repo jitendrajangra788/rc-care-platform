@@ -191,6 +191,7 @@ export function nurseView(db: DbShape, user: SessionUser): DbShape {
     invoices: [],
     leads: [],
     payments: [],
+    staffReferrals: (db.staffReferrals || []).filter((r) => r.referrerStaffId === staff?.id),
     expenses: [],
     auditLogs: [],
     doctorNotes: [],

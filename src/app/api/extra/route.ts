@@ -3,7 +3,15 @@ import { getSession } from "@/lib/auth";
 import { pushActivity } from "@/lib/activity";
 import { pushAudit } from "@/lib/audit";
 import { saveDataUrlImage, readDb, writeDb, withDbWrite } from "@/lib/db";
-import { notifyLeaveDecided, notifyLeaveRequested, notifySos } from "@/lib/notify";
+import {
+  notifyLeaveDecided,
+  notifyLeaveRequested,
+  notifyOps,
+  notifySos,
+  notifyUser,
+  userIdForStaff,
+} from "@/lib/notify";
+import { SALARY_PAYMENT_METHODS } from "@/lib/payroll";
 import { recordAssignmentChange } from "@/lib/assignment";
 import {
   LEAVE_TYPES,
@@ -20,8 +28,10 @@ import type {
   LeaveRequest,
   MedSchedule,
   SalaryAdvance,
+  SalaryPaymentMethod,
   SosAlert,
   StaffDocument,
+  StaffReferral,
 } from "@/lib/types";
 
 export async function GET(req: Request) {
@@ -93,6 +103,18 @@ export async function GET(req: Request) {
     const staff = db.staff.find((s) => s.userId === session.id);
     return NextResponse.json({
       advances: db.advances.filter((a) => a.staffId === staff?.id),
+    });
+  }
+  if (resource === "referrals") {
+    if (!adminLike && session.role !== "nurse") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const list = db.staffReferrals || [];
+    if (adminLike) return NextResponse.json({ referrals: list });
+    const { staffForUser } = await import("@/lib/scope");
+    const staff = staffForUser(db, session);
+    return NextResponse.json({
+      referrals: list.filter((r) => r.referrerStaffId === staff?.id),
     });
   }
   if (resource === "doctor-notes") {
@@ -380,6 +402,68 @@ export async function POST(req: Request) {
     return NextResponse.json({ advance: row }, { status: 201 });
   }
 
+  if (resource === "referral") {
+    if (!adminLike && session.role !== "nurse") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const { staffForUser } = await import("@/lib/scope");
+    const referrer = adminLike
+      ? db.staff.find((s) => s.id === body.referrerStaffId)
+      : staffForUser(db, session);
+    if (!referrer) {
+      return NextResponse.json({ error: "Referring staff not found" }, { status: 404 });
+    }
+    const linked = body.referredStaffId
+      ? db.staff.find((s) => s.id === body.referredStaffId)
+      : undefined;
+    if (linked && linked.id === referrer.id) {
+      return NextResponse.json({ error: "Staff cannot refer themselves" }, { status: 400 });
+    }
+    const referredName = (linked?.name || String(body.referredName || "")).trim().slice(0, 120);
+    if (!referredName) {
+      return NextResponse.json({ error: "Referred staff name is required" }, { status: 400 });
+    }
+    const referredPhone = (linked?.phone || String(body.referredPhone || "")).trim().slice(0, 30) || undefined;
+    const referredRole = (linked?.role || String(body.referredRole || "")).trim().slice(0, 60) || undefined;
+    const note = body.note ? String(body.note).trim().slice(0, 300) : undefined;
+    const amount = adminLike && typeof body.amount === "number" && body.amount > 0
+      ? Math.round(body.amount * 100) / 100
+      : 0;
+    const row: StaffReferral = {
+      id: `ref-${Date.now()}`,
+      referrerStaffId: referrer.id,
+      referrerStaffName: referrer.name,
+      referredStaffId: linked?.id,
+      referredName,
+      referredPhone,
+      referredRole,
+      note,
+      amount,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    };
+    db.staffReferrals = db.staffReferrals || [];
+    db.staffReferrals.unshift(row);
+    if (!adminLike) {
+      notifyOps(
+        db,
+        `Staff referral · ${referrer.name}`,
+        `Referred ${referredName}${referredPhone ? ` · ${referredPhone}` : ""}`,
+        "/dashboard/admin/payroll?tab=referrals",
+        "general",
+      );
+    }
+    pushAudit(db, {
+      action: "referral.create",
+      entity: row.id,
+      detail: `${referrer.name} referred ${referredName}`,
+      actorId: session.id,
+      actorName: session.name,
+    });
+    await writeDb(db);
+    return NextResponse.json({ referral: row }, { status: 201 });
+  }
+
   if (resource === "doctor-note") {
     if (!adminLike && session.role !== "nurse") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -532,6 +616,84 @@ export async function PATCH(req: Request) {
     });
     await writeDb(db);
     return NextResponse.json({ advance: db.advances[idx] });
+  }
+
+  if (resource === "referral") {
+    if (!adminLike) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    db.staffReferrals = db.staffReferrals || [];
+    const idx = db.staffReferrals.findIndex((r) => r.id === body.id);
+    if (idx < 0) return NextResponse.json({ error: "Referral not found" }, { status: 404 });
+    const cur = db.staffReferrals[idx];
+    if (cur.status === "paid") {
+      return NextResponse.json({ error: "This referral is already paid." }, { status: 409 });
+    }
+    const amount = Number(body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return NextResponse.json({ error: "Amount must be more than 0" }, { status: 400 });
+    }
+    const rounded = Math.round(amount * 100) / 100;
+    const method: SalaryPaymentMethod = SALARY_PAYMENT_METHODS.some((m) => m.id === body.method)
+      ? (body.method as SalaryPaymentMethod)
+      : "upi";
+    const reference = body.reference ? String(body.reference).trim().slice(0, 80) : undefined;
+    if (method !== "cash" && !reference) {
+      return NextResponse.json(
+        { error: "Transaction reference is required for bank, UPI and cheque payments." },
+        { status: 400 },
+      );
+    }
+    if (reference) {
+      const dupe = db.staffReferrals.some(
+        (r) => r.paymentReference && r.paymentReference.toLowerCase() === reference.toLowerCase(),
+      );
+      if (dupe) {
+        return NextResponse.json(
+          { error: "This transaction reference is already used on a referral payment." },
+          { status: 409 },
+        );
+      }
+    }
+    const now = new Date().toISOString();
+    const updated: StaffReferral = {
+      ...cur,
+      amount: rounded,
+      status: "paid",
+      paidAt: body.paidOn && /^\d{4}-\d{2}-\d{2}$/.test(body.paidOn) ? `${body.paidOn}T00:00:00.000Z` : now,
+      paymentMethod: method,
+      paymentReference: reference,
+      note: body.note !== undefined ? String(body.note).trim().slice(0, 300) || cur.note : cur.note,
+      paidBy: session.id,
+      paidByName: session.name,
+    };
+    db.staffReferrals[idx] = updated;
+    pushAudit(db, {
+      action: "referral.paid",
+      entity: updated.id,
+      detail: `${updated.referrerStaffName} · ₹${rounded} for referring ${updated.referredName} via ${method}${reference ? ` · ref ${reference}` : ""}`,
+      actorId: session.id,
+      actorName: session.name,
+    });
+    pushActivity(db, {
+      kind: "billing",
+      title: `Referral paid · ${updated.referrerStaffName}`,
+      detail: `₹${rounded} · referred ${updated.referredName}`,
+      href: "/dashboard/admin/payroll?tab=referrals",
+      actorId: session.id,
+      actorName: session.name,
+    });
+    const userId = userIdForStaff(db, updated.referrerStaffId);
+    if (userId) {
+      notifyUser(
+        db,
+        userId,
+        "Referral payment received",
+        `₹${rounded} received for referring ${updated.referredName}`,
+        "/dashboard/nurse/salary",
+        "payroll",
+      );
+    }
+    await writeDb(db);
+    return NextResponse.json({ referral: updated });
   }
 
   if (resource === "backup") {

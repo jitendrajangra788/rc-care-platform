@@ -3,7 +3,7 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Download, FileText, Lock, Play, Plus, Wallet } from "lucide-react";
-import type { MonthlySalary, SalaryAdvance, SalaryPaymentMethod } from "@/lib/types";
+import type { MonthlySalary, SalaryAdvance, SalaryPaymentMethod, StaffReferral } from "@/lib/types";
 import {
   MONTH_NAMES,
   PAYROLL_TABS,
@@ -30,6 +30,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DeskKpi } from "@/components/dashboard/DeskUi";
+import { ReferralsPanel } from "@/components/dashboard/payroll/ReferralsPanel";
 
 export type PayrollStaff = {
   id: string;
@@ -68,6 +69,7 @@ export function PayrollWorkspace({
   salaries,
   staff,
   advances,
+  referrals = [],
   initialTab,
   initialMonth,
   initialYear,
@@ -77,6 +79,7 @@ export function PayrollWorkspace({
   salaries: MonthlySalary[];
   staff: PayrollStaff[];
   advances: SalaryAdvance[];
+  referrals?: StaffReferral[];
   initialTab: PayrollTab;
   initialMonth: number;
   initialYear: number;
@@ -176,7 +179,7 @@ export function PayrollWorkspace({
       </nav>
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-[10rem_7rem_14rem_1fr]">
-        {tab !== "records" && tab !== "advances" ? (
+        {tab !== "records" && tab !== "advances" && tab !== "referrals" ? (
           <>
             <select
               className="field text-sm"
@@ -420,6 +423,13 @@ export function PayrollWorkspace({
         />
       ) : null}
 
+      {tab === "referrals" ? (
+        <ReferralsPanel
+          staff={staff}
+          referrals={referrals.filter((r) => matchStaff(r.referrerStaffId))}
+        />
+      ) : null}
+
       {tab === "payments" ? (
         <PaymentsView salaries={salaries} matchStaff={matchStaff} nameOf={nameOf} />
       ) : null}
@@ -500,7 +510,23 @@ function SimpleTable({
           <EmptyState title={empty} />
         </div>
       ) : (
-        <div className="mt-3 overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)]">
+        <>
+        <ul className="mt-3 space-y-2 md:hidden">
+          {rows.map((r, i) => (
+            <li key={i} className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-white p-3 text-sm">
+              <p className="font-semibold text-heading">{r[0]}</p>
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
+                {r.slice(1).map((c, j) => (
+                  <div key={j} className="min-w-0">
+                    <dt className="text-[11px] uppercase tracking-wide text-muted">{head[j + 1]}</dt>
+                    <dd className="break-words">{c}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 hidden overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)] md:block">
           <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-paper-2 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
@@ -524,6 +550,7 @@ function SimpleTable({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </section>
   );

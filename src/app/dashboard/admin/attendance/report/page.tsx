@@ -27,7 +27,33 @@ export default async function AdminAttendanceReportPage() {
         {rows.length === 0 ? (
           <EmptyState title="No attendance yet" description="Marks appear after staff check-in." />
         ) : (
-          <div className="data-table-wrap">
+          <>
+          <ul className="space-y-2 md:hidden">
+            {rows.map((a) => {
+              const member = db.staff.find((s) => s.id === a.staffId);
+              const booking = db.bookings.find((b) => b.id === a.bookingId);
+              return (
+                <li key={a.id} className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-white p-3 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-name truncate font-semibold text-heading">{member?.name || a.staffId}</p>
+                      <p className="truncate text-xs text-muted">{booking?.patientName || a.bookingId}</p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                      <Badge tone={a.withinGeofence ? "success" : "warning"}>
+                        {a.withinGeofence ? "in" : "out"}
+                      </Badge>
+                      {a.markedByAdmin ? <Badge tone="primary">desk</Badge> : null}
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs text-muted">
+                    {a.dutyDate || a.createdAt.slice(0, 10)} · <span className="capitalize">{a.type}</span> · {a.distanceMeters}m · GPS {a.gpsQuality || "—"}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="data-table-wrap hidden md:block">
             <table className="data-table">
               <thead>
                 <tr>
@@ -66,6 +92,7 @@ export default async function AdminAttendanceReportPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
     </div>

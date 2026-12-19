@@ -124,8 +124,9 @@ export const PhotoCapture = forwardRef<PhotoCaptureHandle, Props>(
                 <img
                   src={value}
                   alt="Attendance photo preview"
+                  style={{ height: 180, maxHeight: 180 }}
                   className={cn(
-                    "h-52 w-full object-cover sm:h-56",
+                    "h-44 w-full object-contain bg-paper-2",
                     previewClassName,
                   )}
                 />

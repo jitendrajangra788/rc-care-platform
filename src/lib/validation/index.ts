@@ -98,6 +98,7 @@ export const settingsSchema = z.object({
   defaultGeofenceM: z.number().int().min(50).max(2000).optional(),
   notificationSound: z.boolean().optional(),
   leavePolicy: z.string().max(4000).optional(),
+  allowPhotoOnlyAttendance: z.boolean().optional(),
 });
 
 export function parseBody<T>(schema: z.ZodType<T>, data: unknown) {

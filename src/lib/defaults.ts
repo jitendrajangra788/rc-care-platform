@@ -14,4 +14,5 @@ export const defaultSettings: AppSettings = {
   demoLogins: true,
   defaultGeofenceM: 250,
   notificationSound: true,
+  allowPhotoOnlyAttendance: false,
 };

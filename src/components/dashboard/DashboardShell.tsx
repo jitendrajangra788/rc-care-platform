@@ -480,8 +480,8 @@ function DashboardShellInner({
       <div className={cn("transition-[padding] duration-300", mainPad)}>
         <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-surface/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
           <div className="flex flex-col gap-1 px-3 py-2 md:px-4 md:py-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 md:flex-nowrap">
+              <div className="flex min-w-0 items-center gap-2 lg:hidden">
                 <button
                   type="button"
                   className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-paper-2 text-heading lg:hidden"
@@ -490,9 +490,12 @@ function DashboardShellInner({
                 >
                   <Menu className="h-5 w-5" />
                 </button>
+                <span className="font-display text-base font-semibold text-heading md:hidden">Roshan Care</span>
+              </div>
 
+              <div className="order-last w-full min-w-0 md:order-none md:w-auto md:flex-1">
                 <RecordSearchBar
-                  className="max-w-xl"
+                  className="md:max-w-xl"
                   value={headerQuery}
                   onChange={setHeaderQuery}
                   placeholder="Staff, patient, booking no…"

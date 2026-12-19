@@ -266,6 +266,23 @@ export function SettingsForm({ settings, canWrite }: { settings: AppSettings; ca
             />
             Allow demo login chips on /login
           </label>
+          <label className="mt-2 flex items-start gap-2 rounded-[var(--radius-lg)] bg-paper-2 px-3 py-2.5 text-sm text-heading">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--primary)]"
+              disabled={!canWrite}
+              checked={Boolean(form.allowPhotoOnlyAttendance)}
+              onChange={(e) =>
+                setForm({ ...form, allowPhotoOnlyAttendance: e.target.checked })
+              }
+            />
+            <span>
+              <span className="block font-medium">Allow photo-only attendance (bypass GPS)</span>
+              <span className="block text-xs text-muted">
+                Staff can mark present with a photo even if GPS is unavailable, weak, or outside the geofence.
+              </span>
+            </span>
+          </label>
         </Panel>
 
         {canWrite ? (

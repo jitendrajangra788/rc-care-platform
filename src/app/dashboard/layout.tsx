@@ -2,6 +2,9 @@ import { requireUser } from "@/lib/auth";
 import { readDb } from "@/lib/db";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function DashboardLayout({
   children,
 }: {

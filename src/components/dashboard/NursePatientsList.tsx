@@ -157,7 +157,7 @@ export function NursePatientsList({
 
   return (
     <div className="ehr-worklist">
-      <div className="ehr-worklist-head space-y-3 p-3 md:p-4">
+      <div className="ehr-worklist-head space-y-2 p-2.5 md:p-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary">
@@ -315,7 +315,7 @@ export function NursePatientsList({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="p-6">
+        <div className="p-4">
           <EmptyState
             title="No patients in this worklist"
             description="Clear filters, or wait for care desk to assign a patient."

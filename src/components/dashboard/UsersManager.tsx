@@ -400,7 +400,7 @@ export function UsersManager({
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <Link href={`/dashboard/admin/users/${u.id}`} className="btn btn-outline btn-sm">
-                      Open
+                      View
                     </Link>
                     <Button type="button" size="sm" variant="secondary" onClick={() => startEdit(u)}>
                       <Pencil className="h-3.5 w-3.5" />

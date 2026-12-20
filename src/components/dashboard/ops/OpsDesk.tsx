@@ -68,7 +68,7 @@ export function OpsRow({
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {side}
-          <span className="text-xs font-semibold text-primary">Open</span>
+          <span className="text-xs font-semibold text-primary">View</span>
         </div>
       </Link>
     </li>

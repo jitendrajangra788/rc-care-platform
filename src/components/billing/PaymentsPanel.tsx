@@ -92,6 +92,14 @@ export function PaymentsPanel({
     reloadAfterSave();
   }
 
+  function openRecord() {
+    const inv = invoices.find((i) => i.id === form.invoiceId);
+    if (inv && !form.amount) {
+      setForm((f) => ({ ...f, amount: String(Math.max(0, inv.amount - inv.paid)) }));
+    }
+    setRecordOpen(true);
+  }
+
   function fillBalance() {
     const inv = invoices.find((i) => i.id === form.invoiceId);
     if (!inv) return;
@@ -127,7 +135,7 @@ export function PaymentsPanel({
               Search, filter by method, then open a payment for the full record.
             </p>
           </div>
-          <Button type="button" size="sm" onClick={() => setRecordOpen(true)}>
+          <Button type="button" size="sm" onClick={openRecord}>
             <Plus className="h-3.5 w-3.5" />
             Record payment
           </Button>
@@ -168,7 +176,7 @@ export function PaymentsPanel({
             title="No payments yet"
             description="Collections from Billing or Record payment appear here."
             actionLabel="Record payment"
-            onAction={() => setRecordOpen(true)}
+            onAction={openRecord}
           />
         ) : filtered.length === 0 ? (
           <EmptyState
@@ -184,7 +192,7 @@ export function PaymentsPanel({
               <span>Method</span>
               <span>Recorded by</span>
               <span>When</span>
-              <span>Open</span>
+              <span>View</span>
             </div>
             <ul>
               {rows.map((p) => {
@@ -208,7 +216,7 @@ export function PaymentsPanel({
                       </span>
                       <p className="text-sm text-muted">{p.recordedByName}</p>
                       <p className="text-xs text-muted">{formatDateTime(p.createdAt)}</p>
-                      <span className="text-xs font-semibold text-primary">Open</span>
+                      <span className="text-xs font-semibold text-primary">View</span>
                     </Link>
                   </li>
                 );
@@ -248,7 +256,14 @@ export function PaymentsPanel({
                 <Select
                   required
                   value={form.invoiceId}
-                  onChange={(e) => setForm({ ...form, invoiceId: e.target.value })}
+                  onChange={(e) => {
+                    const inv = invoices.find((i) => i.id === e.target.value);
+                    setForm({
+                      ...form,
+                      invoiceId: e.target.value,
+                      amount: inv ? String(Math.max(0, inv.amount - inv.paid)) : form.amount,
+                    });
+                  }}
                 >
                   {invoices.map((i) => (
                     <option key={i.id} value={i.id}>

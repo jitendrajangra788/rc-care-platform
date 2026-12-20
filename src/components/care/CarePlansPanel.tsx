@@ -13,6 +13,39 @@ import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile
 import { Panel } from "@/components/dashboard/DashboardShell";
 import { reloadAfterSave } from "@/lib/client-refresh";
 
+const PLAN_TEMPLATES: { label: string; title: string; goals: string; tasks: string[] }[] = [
+  {
+    label: "Elderly care",
+    title: "Elderly daily care",
+    goals: "Keep patient safe, clean, fed and comfortable; prevent falls.",
+    tasks: ["Morning hygiene & bath", "Breakfast, lunch, dinner support", "Medicines on time", "Walk / mobility support", "BP check daily"],
+  },
+  {
+    label: "Bedridden",
+    title: "Bedridden patient care",
+    goals: "Prevent bed sores, maintain hygiene and nutrition.",
+    tasks: ["Change position every 2 hours", "Sponge bath", "Diaper / catheter care", "Feeding support", "Check skin for sores"],
+  },
+  {
+    label: "Diabetes",
+    title: "Diabetes monitoring",
+    goals: "Keep blood sugar in range; avoid hypo/hyper episodes.",
+    tasks: ["Fasting sugar check", "Insulin / tablets as prescribed", "Post-meal sugar check", "Diabetic diet", "Foot care check"],
+  },
+  {
+    label: "BP / Heart",
+    title: "BP & heart monitoring",
+    goals: "Maintain BP under control; report chest pain or breathlessness.",
+    tasks: ["BP check morning & evening", "BP medicines on time", "Low-salt diet", "Light walk", "Record pulse"],
+  },
+  {
+    label: "Post-surgery",
+    title: "Post-surgery recovery",
+    goals: "Safe wound healing, pain control and gradual mobility.",
+    tasks: ["Wound dressing check", "Pain medicines on time", "Temperature check", "Assisted walking", "Report swelling / fever"],
+  },
+];
+
 export function CarePlansPanel({
   carePlans,
   patients,
@@ -62,6 +95,25 @@ export function CarePlansPanel({
       {canWrite ? (
         <Panel title="New care plan" subtitle="Goals and daily tasks for a patient.">
           <form onSubmit={onSubmit} className="grid gap-2 md:grid-cols-2">
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] md:col-span-2">
+              <span className="shrink-0 self-center text-[11px] font-semibold text-muted">Quick template:</span>
+              {PLAN_TEMPLATES.map((t) => (
+                <button
+                  key={t.label}
+                  type="button"
+                  onClick={() =>
+                    setForm({ ...form, title: t.title, goals: t.goals, tasks: t.tasks.join("\n") })
+                  }
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                    form.title === t.title
+                      ? "border-primary bg-primary text-white"
+                      : "border-[var(--line)] bg-surface text-heading hover:border-primary/40"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
             <FormField label="Patient *">
               <Select
                 required

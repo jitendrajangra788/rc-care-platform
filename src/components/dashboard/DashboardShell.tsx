@@ -198,6 +198,41 @@ function DashboardShellInner({
     return () => window.removeEventListener(RELOAD_AFTER_SAVE_EVENT, onReload);
   }, [router, pathname]);
 
+  // Live data on every page: soft refresh in the background, never while the user is typing or in a dialog.
+  useEffect(() => {
+    let last = Date.now();
+    const busy = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === "INPUT" ||
+          el.tagName === "TEXTAREA" ||
+          el.tagName === "SELECT" ||
+          el.isContentEditable)
+      ) {
+        return true;
+      }
+      return !!document.querySelector(
+        '[role="dialog"], [aria-modal="true"], .fixed.inset-0.z-50',
+      );
+    };
+    const tick = (minGapMs: number) => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - last < minGapMs || busy()) return;
+      last = Date.now();
+      router.refresh();
+    };
+    const id = window.setInterval(() => tick(30000), 30000);
+    const onFocus = () => tick(10000);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [router]);
+
   // Auto-expand only the group that owns the current page (on route change).
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -566,7 +601,7 @@ function DashboardShellInner({
           </div>
         </header>
 
-        <main className="min-w-0 px-3 pb-4 pt-2 md:px-4 md:pb-5 md:pt-2">
+        <main className="min-w-0 px-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-3 md:px-3.5 md:pb-4 md:pt-2">
           <div className="mx-auto w-full min-w-0 max-w-[1280px] space-y-2 md:space-y-1.5">
             <SectionNavProvider links={links}>{children}</SectionNavProvider>
           </div>
@@ -632,8 +667,8 @@ export function Panel({
   subtitle?: string;
 }) {
   return (
-    <section className="soft-panel min-w-0 rounded-[var(--radius-md)] p-2.5 md:p-3">
-      <div className="mb-2 flex items-start justify-between gap-2">
+    <section className="soft-panel min-w-0 rounded-xl p-2.5">
+      <div className="mb-1.5 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="font-display text-display-md text-heading">{title}</h2>
           {subtitle ? <p className="mt-0 text-xs text-muted">{subtitle}</p> : null}

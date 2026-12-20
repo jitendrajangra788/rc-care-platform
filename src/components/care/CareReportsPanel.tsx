@@ -13,6 +13,17 @@ import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile
 import { Panel } from "@/components/dashboard/DashboardShell";
 import { reloadAfterSave } from "@/lib/client-refresh";
 
+const SUMMARY_PHRASES = [
+  "Patient stable",
+  "Ate well",
+  "Slept well",
+  "Medicines given on time",
+  "Mobility assisted",
+  "Hygiene done",
+  "No complaints",
+  "Needs doctor review",
+];
+
 export function CareReportsPanel({
   reports,
   patients,
@@ -75,6 +86,43 @@ export function CareReportsPanel({
                   onChange={(e) => setForm({ ...form, dutyDate: e.target.value })}
                 />
               </FormField>
+            </div>
+            {reports.some(
+              (r) => r.patientId === form.patientId && r.dutyDate === form.dutyDate,
+            ) ? (
+              <p className="rounded-lg bg-[var(--warning-soft)] px-2.5 py-1.5 text-xs font-semibold text-warning">
+                A report for this patient and date already exists — saving adds another one.
+              </p>
+            ) : null}
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+              {SUMMARY_PHRASES.map((p) => {
+                const on = form.summary.includes(p);
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        summary: on
+                          ? form.summary
+                              .split(". ")
+                              .filter((s) => s.replace(/\.$/, "") !== p)
+                              .join(". ")
+                          : [form.summary.replace(/\.$/, ""), p].filter(Boolean).join(". ") + ".",
+                      })
+                    }
+                    className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                      on
+                        ? "border-primary bg-primary text-white"
+                        : "border-[var(--line)] bg-surface text-heading hover:border-primary/40"
+                    }`}
+                  >
+                    {on ? "✓ " : "+ "}
+                    {p}
+                  </button>
+                );
+              })}
             </div>
             <FormField label="Daily summary *">
               <Textarea

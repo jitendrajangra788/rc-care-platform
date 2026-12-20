@@ -218,7 +218,7 @@ export function BillingManager({
             <span>Balance</span>
             <span>Status</span>
             <span>Due</span>
-            <span>Open</span>
+            <span>View</span>
           </div>
           <ul>
             {rows.map((inv) => (
@@ -370,7 +370,7 @@ function InvoiceRow({ inv, patientHref }: { inv: Invoice; patientHref: string | 
           </p>
           <div className="flex items-center gap-1.5">
             <Link href={invoiceHref(inv.id)} className="btn btn-outline btn-sm">
-              Open
+              View
             </Link>
             <Link
               href={`/print/invoice/${encodeURIComponent(inv.id)}?auto=1&back=${encodeURIComponent(invoiceHref(inv.id))}`}
@@ -407,7 +407,7 @@ function InvoiceRow({ inv, patientHref }: { inv: Invoice; patientHref: string | 
         </p>
         <div className="flex flex-wrap gap-1.5">
           <Link href={invoiceHref(inv.id)} className="btn btn-outline btn-sm">
-            Open
+            View
           </Link>
           <Link
             href={`/print/invoice/${encodeURIComponent(inv.id)}?auto=1&back=${encodeURIComponent(invoiceHref(inv.id))}`}

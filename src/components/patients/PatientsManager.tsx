@@ -576,11 +576,35 @@ export function PatientsManager({
           <PatientFormFields
             value={form}
             onChange={(next) => {
-              setForm(next);
+              const d = next.phone.replace(/\D/g, "").slice(-10);
+              const family =
+                !editing && d.length === 10 && next.phone !== form.phone
+                  ? patients.find((p) => p.phone.replace(/\D/g, "").endsWith(d))
+                  : null;
+              setForm(
+                family
+                  ? {
+                      ...next,
+                      address: next.address || family.address || "",
+                      area: family.area || next.area,
+                    }
+                  : next,
+              );
               setErrors({});
             }}
             errors={errors}
           />
+          {!editing && form.phone.replace(/\D/g, "").length >= 10
+            ? (() => {
+                const d = form.phone.replace(/\D/g, "").slice(-10);
+                const same = patients.filter((p) => p.phone.replace(/\D/g, "").endsWith(d));
+                return same.length ? (
+                  <p className="rounded-lg bg-[var(--primary-soft)] px-3 py-2 text-xs text-heading">
+                    Same family: {same.map((p) => titleCase(p.name)).join(", ")} — address auto-filled.
+                  </p>
+                ) : null;
+              })()
+            : null}
           <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-2">
             <Button type="submit" loading={saving} disabled={saving}>
               {editing ? "Save changes" : "Save patient"}

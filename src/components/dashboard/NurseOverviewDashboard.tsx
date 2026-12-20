@@ -2,9 +2,6 @@ import Link from "next/link";
 import {
   Activity,
   ArrowRight,
-  Bell,
-  CalendarDays,
-  CheckCircle2,
   ClipboardList,
   FileText,
   MapPinned,
@@ -14,18 +11,17 @@ import {
   Syringe,
   UserRound,
   Wallet,
-  AlertTriangle,
 } from "lucide-react";
 import type { ActivityEvent } from "@/lib/types";
 import type { NurseDeskContext } from "@/lib/nurse-desk";
 import { dutyProgress } from "@/lib/duty";
 import { formatINR, cn } from "@/lib/utils";
-import { formatDate, formatDateTime, formatPhone } from "@/lib/format";
+import { formatDate, formatPhone } from "@/lib/format";
 import { Panel } from "@/components/dashboard/DashboardShell";
 import { NurseStatusPill } from "@/components/dashboard/NurseStatusPill";
+import { NurseAttendancePrompt } from "@/components/dashboard/NurseAttendancePrompt";
 import { StatCard } from "@/components/ui/StatCard";
 import { Badge } from "@/components/ui/Badge";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
 
 const launch = [
@@ -42,7 +38,6 @@ const launch = [
 export function NurseOverviewDashboard({
   desk,
   patientCount,
-  notifications,
 }: {
   desk: NurseDeskContext;
   patientCount: number;
@@ -92,21 +87,6 @@ export function NurseOverviewDashboard({
     icon: typeof MapPinned;
   }[] = [];
 
-  if (desk.currentDuty && progress && !progress.complete) {
-    queue.push({
-      id: "att",
-      title:
-        progress.nextSlot === "night" || progress.nextSlot === "evening"
-          ? "Night check-in pending"
-          : progress.nextSlot === "visit"
-            ? "Visit check-in pending"
-            : "Morning check-in pending",
-      detail: desk.currentDuty.patientName,
-      href: "/dashboard/nurse/attendance",
-      tone: "warning",
-      icon: MapPinned,
-    });
-  }
   if (desk.pendingMedDuties > 0) {
     queue.push({
       id: "med",
@@ -139,37 +119,38 @@ export function NurseOverviewDashboard({
 
   return (
     <div className="space-y-2">
+      <NurseAttendancePrompt
+        staffName={firstName}
+        duty={desk.currentDuty ?? null}
+        today={desk.today}
+        pendingAttendance={Boolean(desk.currentDuty && !progress?.complete)}
+      />
       {/* Shift command hero */}
       <section className="nurse-hero p-3 md:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-              Shift desk · {formatDate(desk.today)}
+              {formatDate(desk.today)}
             </p>
-            <h1 className="font-display mt-1 text-2xl tracking-[-0.03em] text-heading md:text-3xl">
+            <h1 className="font-display text-xl tracking-[-0.03em] text-heading md:text-2xl">
               Hello, {firstName}
             </h1>
-            <p className="mt-1 max-w-xl text-sm text-muted">{nextAction.hint}</p>
-            {desk.staff ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <Badge tone={desk.staff.status === "on-duty" ? "success" : "primary"}>
-                  {desk.staff.status}
-                </Badge>
-                <Badge tone="neutral">★ {desk.staff.rating}</Badge>
-                {typeof desk.staff.performanceScore === "number" ? (
-                  <Badge tone="neutral">Score {desk.staff.performanceScore}</Badge>
-                ) : null}
-                <Badge tone="neutral">{formatINR(desk.staff.salaryPerShift || 0)} / shift</Badge>
-              </div>
-            ) : null}
+            <p className="text-xs text-muted sm:text-sm">{nextAction.hint}</p>
           </div>
-          <Link href={nextAction.href} className="btn btn-primary shrink-0">
-            {nextAction.label}
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          <div className="flex items-center gap-2">
+            {desk.staff ? (
+              <Badge tone={desk.staff.status === "on-duty" ? "success" : "primary"}>
+                {desk.staff.status}
+              </Badge>
+            ) : null}
+            <Link href={nextAction.href} className="btn btn-primary btn-sm shrink-0">
+              {nextAction.label}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
 
-        <div className="mt-3 grid gap-2 lg:grid-cols-[1.35fr_0.65fr]">
+        <div className="mt-2.5">
           <div className="nurse-hero-chip">
             {!desk.currentDuty ? (
               <div className="py-2">
@@ -207,7 +188,7 @@ export function NurseOverviewDashboard({
                   </Badge>
                 </div>
 
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <SlotCard
                     icon={<Sun className="h-4 w-4" />}
                     label="Morning"
@@ -222,10 +203,12 @@ export function NurseOverviewDashboard({
                   />
                 </div>
 
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Link href="/dashboard/nurse/attendance" className="btn btn-primary btn-sm">
-                    <MapPinned className="h-3.5 w-3.5" /> Attendance
-                  </Link>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {desk.currentDuty.phone ? (
+                    <a href={`tel:${desk.currentDuty.phone}`} className="btn btn-outline btn-sm">
+                      Call family
+                    </a>
+                  ) : null}
                   {desk.currentDuty.patientId ? (
                     <Link
                       href={`/dashboard/nurse/patients/${desk.currentDuty.patientId}`}
@@ -241,75 +224,51 @@ export function NurseOverviewDashboard({
               </>
             )}
           </div>
-
-          <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
-            <MiniMetric
-              label="Today progress"
-              value={`${dutyPct}%`}
-              hint={`${doneToday}/${desk.todayDuties.length} duties complete`}
-            />
-            <MiniMetric
-              label="Month earned"
-              value={formatINR(desk.monthEarned)}
-              hint={`Paid ${formatINR(desk.monthPaid)}`}
-            />
-            <MiniMetric
-              label="Caseload"
-              value={String(patientCount)}
-              hint={`${desk.activeDuties.length} active assignments`}
-            />
-          </div>
         </div>
       </section>
 
       {/* KPIs */}
       <div className="dash-grid-stats cols-4">
         <StatCard
-          label="Today’s duties"
-          value={String(desk.todayDuties.length)}
-          tone="primary"
-          icon={<ClipboardList className="h-4 w-4" />}
-          hint={`${desk.upcomingDuties.length} upcoming`}
-        />
-        <StatCard
           label="Attendance"
           value={
             desk.todayAttendanceCount === 0
-              ? "Open"
+              ? "Pending"
               : desk.attendanceComplete
-                ? "Complete"
+                ? "Done"
                 : `${desk.todayAttendanceCount}/2`
           }
           tone={desk.attendanceComplete ? "success" : "warning"}
           icon={<MapPinned className="h-4 w-4" />}
         />
         <StatCard
-          label="Pending tasks"
-          value={String(queue.length)}
-          tone={queue.length ? "warning" : "success"}
-          icon={<AlertTriangle className="h-4 w-4" />}
-          hint={queue.length ? "Action needed" : "All clear"}
+          label="Today’s duties"
+          value={`${doneToday}/${desk.todayDuties.length}`}
+          tone="primary"
+          icon={<ClipboardList className="h-4 w-4" />}
+          hint={`${dutyPct}% complete`}
         />
         <StatCard
-          label="Completed duties"
-          value={String(desk.completedDuties.length)}
+          label="Month earned"
+          value={formatINR(desk.monthEarned)}
           tone="success"
-          icon={<CheckCircle2 className="h-4 w-4" />}
+          icon={<Wallet className="h-4 w-4" />}
+          hint={`Paid ${formatINR(desk.monthPaid)}`}
+        />
+        <StatCard
+          label="Patients"
+          value={String(patientCount)}
+          tone="primary"
+          icon={<UserRound className="h-4 w-4" />}
+          hint={`${desk.upcomingDuties.length} upcoming`}
         />
       </div>
 
       {/* Priority queue + launch */}
-      <div className="grid gap-2 lg:grid-cols-[1.1fr_0.9fr]">
-        <Panel
-          title="Action queue"
-          subtitle={queue.length ? "Do these next" : "Nothing blocking your shift"}
-        >
-          {queue.length === 0 ? (
-            <div className="flex items-center gap-2 rounded-[var(--radius-lg)] bg-[var(--success-soft)] px-3 py-2.5 text-sm text-success">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              Floor clear — attendance, meds, and reports look good.
-            </div>
-          ) : (
+      <div className={cn("grid gap-2", queue.length > 0 && "lg:grid-cols-[1.1fr_0.9fr]")}>
+        {queue.length > 0 ? (
+        <Panel title="To do" subtitle="Finish these today">
+          {(
             <div className="space-y-1.5">
               {queue.map((item) => {
                 const Icon = item.icon;
@@ -340,8 +299,9 @@ export function NurseOverviewDashboard({
             </div>
           )}
         </Panel>
+        ) : null}
 
-        <Panel title="Quick launch" subtitle="Jump to floor tools">
+        <Panel title="Quick actions" subtitle="Open your tools">
           <div className="grid grid-cols-4 gap-1.5">
             {launch.map((a) => {
               const Icon = a.icon;
@@ -364,22 +324,18 @@ export function NurseOverviewDashboard({
         </Panel>
       </div>
 
-      {/* Today board */}
+      {/* Today board — only when there is more than the current duty */}
+      {desk.todayDuties.length > 1 ? (
       <Panel
-        title="Today’s duty board"
+        title="Today’s duties"
         subtitle={`${desk.todayDuties.length} assigned · ${doneToday} complete`}
         action={
           <Link href="/dashboard/nurse/duties" className="btn btn-ghost btn-sm">
-            Full board
+            View all
           </Link>
         }
       >
-        {desk.todayDuties.length === 0 ? (
-          <EmptyState
-            title="No duties today"
-            description="When care desk assigns you, patients show here with AM/PM status."
-          />
-        ) : (
+        {(
           <div className="space-y-1.5">
             {desk.todayDuties.slice(0, 6).map((d) => {
               const p = dutyProgress(desk.history, d.id, desk.today, d.shift);
@@ -428,7 +384,7 @@ export function NurseOverviewDashboard({
                         href={`/dashboard/nurse/patients/${d.patientId}`}
                         className="btn btn-ghost btn-sm"
                       >
-                        Open
+                        View
                       </Link>
                     ) : null}
                   </div>
@@ -438,8 +394,9 @@ export function NurseOverviewDashboard({
           </div>
         )}
       </Panel>
+      ) : null}
 
-      <div className="grid gap-2 lg:grid-cols-2">
+      {desk.upcomingDuties.length > 0 ? (
         <Panel
           title="Upcoming shifts"
           subtitle="Starts after today"
@@ -449,9 +406,7 @@ export function NurseOverviewDashboard({
             </Link>
           }
         >
-          {desk.upcomingDuties.length === 0 ? (
-            <EmptyState title="No upcoming shifts" description="New assignments will appear here." />
-          ) : (
+          {(
             <div className="space-y-1.5">
               {desk.upcomingDuties.slice(0, 5).map((d) => (
                 <ListTile key={d.id}>
@@ -470,40 +425,7 @@ export function NurseOverviewDashboard({
             </div>
           )}
         </Panel>
-
-        <Panel
-          title="Recent activity"
-          subtitle="Desk feed"
-          action={
-            <span className="inline-flex items-center gap-1 text-xs text-muted">
-              <Bell className="h-3.5 w-3.5" /> Live
-            </span>
-          }
-        >
-          {notifications.length === 0 ? (
-            <EmptyState title="No recent alerts" description="Attendance and duty updates show here." />
-          ) : (
-            <div className="space-y-1.5">
-              {notifications.map((n) => (
-                <ListTile key={n.id}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-heading">{n.title}</p>
-                      {n.detail ? <ListTileMeta>{n.detail}</ListTileMeta> : null}
-                      <ListTileMeta>{formatDateTime(n.createdAt)}</ListTileMeta>
-                    </div>
-                    {n.href ? (
-                      <Link href={n.href} className="btn btn-ghost btn-sm shrink-0">
-                        Open
-                      </Link>
-                    ) : null}
-                  </div>
-                </ListTile>
-              ))}
-            </div>
-          )}
-        </Panel>
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -535,24 +457,6 @@ function SlotCard({
       <p className="mt-1 text-sm font-semibold text-heading">
         {done ? "Done" : active ? "Next up" : "Waiting"}
       </p>
-    </div>
-  );
-}
-
-function MiniMetric({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-}) {
-  return (
-    <div className="nurse-hero-chip">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className="font-display mt-0.5 text-xl font-semibold text-heading">{value}</p>
-      <p className="mt-0.5 text-[10px] text-muted">{hint}</p>
     </div>
   );
 }

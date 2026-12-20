@@ -67,7 +67,7 @@ export type SiteAllotment = {
   locationId: string;
   staffId: string;
   bookingId?: string;
-  shift: "Morning" | "Evening" | "Night" | "Visit" | "Day" | "24 Hours" | "8hr" | "12hr" | "24hr";
+  shift: "Morning" | "Evening" | "Night" | "Visit" | "Day" | "24 Hours" | "8hr" | "10hr" | "12hr" | "24hr";
   startDate: string;
   endDate?: string;
   status: "active" | "completed" | "cancelled";
@@ -133,7 +133,7 @@ export type Booking = {
   /** Linked CRM patient (dual-read with patientName during migration) */
   patientId?: string;
   careType: string;
-  shift: "Morning" | "Night" | "Visit" | "8hr" | "12hr" | "24hr";
+  shift: "Morning" | "Night" | "Visit" | "8hr" | "10hr" | "12hr" | "24hr";
   address: string;
   area: string;
   startDate: string;

@@ -148,7 +148,7 @@ export function CareerApplicationsManager({
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <Badge tone={tone[row.status]}>{label(row.status)}</Badge>
-                    <span className="text-xs font-semibold text-primary">Open</span>
+                    <span className="text-xs font-semibold text-primary">View</span>
                   </div>
                 </Link>
               </li>

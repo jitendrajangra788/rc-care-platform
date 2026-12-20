@@ -29,9 +29,9 @@ export function DeskKpi({
   hint?: string;
 }) {
   return (
-    <div className="soft-panel rounded-[var(--radius-md)] p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-soft">{label}</p>
-      <p className="font-display mt-1.5 text-2xl tabular-nums tracking-[-0.02em] text-heading">{value}</p>
+    <div className="soft-panel rounded-xl p-2.5">
+      <p className="truncate text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-soft sm:text-[11px]">{label}</p>
+      <p className="font-display mt-0.5 text-lg font-semibold tabular-nums tracking-[-0.02em] text-heading sm:text-xl">{value}</p>
       {hint ? <p className="mt-0.5 text-xs text-ink-soft">{hint}</p> : null}
     </div>
   );

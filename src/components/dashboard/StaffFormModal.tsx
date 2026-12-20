@@ -134,7 +134,7 @@ export function StaffFormModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center p-3 sm:p-6" role="presentation">
+    <div className="fixed inset-0 z-[70] grid place-items-stretch p-0 sm:place-items-center sm:p-6" role="presentation">
       <button
         type="button"
         className="absolute inset-0 bg-[color-mix(in_srgb,var(--heading)_45%,transparent)] backdrop-blur-[2px]"
@@ -150,10 +150,10 @@ export function StaffFormModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="staff-form-title"
-        className="relative z-10 max-h-[min(92vh,820px)] w-full max-w-lg overflow-y-auto rounded-[var(--radius-2xl)] border border-[var(--line)] bg-surface p-4 shadow-[var(--shadow-lg)] sm:p-5"
+        className="relative z-10 h-[100dvh] w-full overflow-y-auto overscroll-contain bg-surface px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-[var(--shadow-lg)] sm:h-auto sm:max-h-[min(92vh,820px)] sm:max-w-lg sm:rounded-[var(--radius-2xl)] sm:border sm:border-[var(--line)] sm:p-5"
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 id="staff-form-title" className="font-display text-2xl text-heading">
+          <h2 id="staff-form-title" className="font-display text-lg font-semibold text-heading sm:text-2xl">
             {editing ? "Edit staff" : "Add staff + login"}
           </h2>
           <button
@@ -263,7 +263,14 @@ export function StaffFormModal({
                 min={0}
                 placeholder="Monthly salary"
                 value={form.salaryMonthly}
-                onChange={(e) => setForm({ ...form, salaryMonthly: e.target.value })}
+                onChange={(e) => {
+                  const monthly = Number(e.target.value);
+                  setForm({
+                    ...form,
+                    salaryMonthly: e.target.value,
+                    salaryPerShift: monthly > 0 ? String(Math.round(monthly / 30)) : form.salaryPerShift,
+                  });
+                }}
               />
               <input
                 className="field"
@@ -277,10 +284,9 @@ export function StaffFormModal({
             <input
               className="field"
               type="email"
-              placeholder="Login email *"
+              placeholder="Login email (optional)"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              required
             />
             <input
               className="field"

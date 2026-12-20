@@ -124,71 +124,81 @@ export function NurseDutiesBoard({
           {rows.map((d) => {
             const progress = dutyProgress(history, d.id, today, d.shift);
             const schedules = medSchedules.filter((s) => s.bookingId === d.id);
+            const accent =
+              d.status === "active"
+                ? "border-l-4 border-l-success"
+                : d.status === "assigned"
+                  ? "border-l-4 border-l-primary"
+                  : "border-l-4 border-l-[var(--line-strong)]";
             return (
-              <ListTile key={d.id} className="animate-dash-in !p-0 overflow-hidden">
-                <div className="flex flex-wrap items-start justify-between gap-2 p-2.5">
+              <ListTile key={d.id} className={cn("animate-dash-in overflow-hidden !rounded-2xl !p-0", accent)}>
+                <div className="flex flex-wrap items-start justify-between gap-2 p-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-name text-xl text-heading">{d.patientName}</h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="font-name text-lg font-bold text-heading">{d.patientName}</h3>
                       <Badge tone={d.status === "active" ? "success" : d.status === "assigned" ? "primary" : "neutral"}>
                         {d.status}
                       </Badge>
+                      <Badge tone="neutral">{d.shift}</Badge>
                       {d.priority === "urgent" ? <Badge tone="danger">Urgent</Badge> : null}
                     </div>
-                    <ListTileMeta>
-                      {d.careType} · {d.shift} · {d.id} · Start {formatDate(d.startDate)}
+                    <ListTileMeta className="mt-0.5 text-xs">
+                      {d.careType} · {d.id} · Start {formatDate(d.startDate)}
                       {d.endDate ? ` → ${formatDate(d.endDate)}` : ""}
                     </ListTileMeta>
-                    <ListTileMeta>
+                    <ListTileMeta className="mt-0.5 text-xs">
                       {d.address}
                       {d.area ? ` · ${d.area}` : ""}
                       {d.phone ? ` · ${formatPhone(d.phone)}` : ""}
                     </ListTileMeta>
                     {d.notes ? (
-                      <p className="mt-2 rounded-[var(--radius-lg)] bg-paper-2 px-3 py-2 text-sm text-heading">
+                      <p className="mt-1.5 inline-block rounded-lg bg-[var(--primary-soft)]/55 px-2.5 py-1 text-xs font-medium text-heading">
                         Care brief: {d.notes}
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex gap-2">
-                    <NurseStatusPill label="Morning" ok={progress.morningDone} />
-                    <NurseStatusPill label="Night" ok={progress.eveningDone} />
+                  <div className="flex shrink-0 gap-1.5">
+                    <NurseStatusPill label="Morning" ok={progress.morningDone} compact />
+                    <NurseStatusPill label="Night" ok={progress.eveningDone} compact />
                   </div>
                 </div>
 
                 {schedules.length > 0 ? (
-                  <div className="border-t border-[var(--line)] bg-paper-2/50 px-2.5 py-2">
-                    <p className="text-label text-muted">Medicine schedule</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {schedules.map((s) => (
-                        <span
-                          key={s.id}
-                          className="rounded-full bg-surface px-3 py-1.5 text-xs font-semibold text-heading"
-                        >
-                          {s.medicineName} · {s.dose} · {s.times.join(", ")}
-                        </span>
-                      ))}
-                    </div>
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] bg-paper-2/50 px-3 py-1.5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                      Medicines:
+                    </span>
+                    {schedules.map((s) => (
+                      <span
+                        key={s.id}
+                        className="rounded-full border border-[var(--line)] bg-surface px-2.5 py-0.5 text-xs font-semibold text-heading"
+                      >
+                        {s.medicineName} · {s.dose} · {s.times.join(", ")}
+                      </span>
+                    ))}
                   </div>
                 ) : null}
 
-                <div className="space-y-1.5 border-t border-[var(--line)] px-2.5 py-2">
-                  <div className="flex flex-wrap gap-2">
-                    <Link href="/dashboard/nurse/attendance" className="btn btn-primary btn-sm">
-                      <MapPinned className="h-3.5 w-3.5" /> Check in
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] bg-surface px-3 py-2">
+                  <Link href="/dashboard/nurse/attendance" className="btn btn-primary btn-sm">
+                    <MapPinned className="h-3.5 w-3.5" /> Check in
+                  </Link>
+                  <Link href="/dashboard/nurse/medications" className="btn btn-outline btn-sm">
+                    <Syringe className="h-3.5 w-3.5" /> Log medicine
+                  </Link>
+                  {d.phone ? (
+                    <a href={`tel:${d.phone}`} className="btn btn-outline btn-sm">
+                      Call family
+                    </a>
+                  ) : null}
+                  {d.patientId ? (
+                    <Link
+                      href={`/dashboard/nurse/patients/${d.patientId}`}
+                      className="btn btn-outline btn-sm"
+                    >
+                      View patient
                     </Link>
-                    <Link href="/dashboard/nurse/medications" className="btn btn-outline btn-sm">
-                      <Syringe className="h-3.5 w-3.5" /> Log medicine
-                    </Link>
-                    {d.patientId ? (
-                      <Link
-                        href={`/dashboard/nurse/patients/${d.patientId}`}
-                        className="btn btn-ghost btn-sm"
-                      >
-                        Patient
-                      </Link>
-                    ) : null}
-                  </div>
+                  ) : null}
                   <CareNoteForm bookingId={d.id} />
                 </div>
               </ListTile>

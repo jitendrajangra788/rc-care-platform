@@ -1030,7 +1030,7 @@ export function PatientDetailView({
                           rel="noreferrer"
                           className="font-semibold text-primary hover:underline"
                         >
-                          Open
+                          View
                         </a>
                       </td>
                     </tr>

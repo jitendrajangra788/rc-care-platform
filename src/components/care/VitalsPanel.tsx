@@ -39,6 +39,58 @@ function parseBpSystolic(bp?: string) {
   return parseVitalNum(left);
 }
 
+type VitalKey = "bp" | "sugar" | "pulse" | "temp" | "spo2";
+
+function vitalFlag(key: VitalKey, value: string): { tone: "ok" | "warn" | "bad"; label: string } | null {
+  if (!value.trim()) return null;
+  if (key === "bp") {
+    const [s, d] = value.split("/").map((x) => parseVitalNum(x));
+    if (s == null) return null;
+    if (s >= 180 || (d ?? 0) >= 120) return { tone: "bad", label: "Very high" };
+    if (s >= 140 || (d ?? 0) >= 90) return { tone: "warn", label: "High" };
+    if (s < 90) return { tone: "warn", label: "Low" };
+    return { tone: "ok", label: "Normal" };
+  }
+  const n = parseVitalNum(value);
+  if (n == null) return null;
+  if (key === "sugar") {
+    if (n >= 300 || n < 54) return { tone: "bad", label: n < 54 ? "Very low" : "Very high" };
+    if (n > 180) return { tone: "warn", label: "High" };
+    if (n < 70) return { tone: "warn", label: "Low" };
+    return { tone: "ok", label: "Normal" };
+  }
+  if (key === "pulse") {
+    if (n > 130 || n < 45) return { tone: "bad", label: n < 45 ? "Very low" : "Very high" };
+    if (n > 100) return { tone: "warn", label: "High" };
+    if (n < 60) return { tone: "warn", label: "Low" };
+    return { tone: "ok", label: "Normal" };
+  }
+  if (key === "temp") {
+    const c = n > 45 ? ((n - 32) * 5) / 9 : n;
+    if (c >= 39.5) return { tone: "bad", label: "High fever" };
+    if (c >= 38) return { tone: "warn", label: "Fever" };
+    if (c < 35) return { tone: "warn", label: "Low" };
+    return { tone: "ok", label: "Normal" };
+  }
+  if (n < 90) return { tone: "bad", label: "Critical" };
+  if (n < 95) return { tone: "warn", label: "Low" };
+  return { tone: "ok", label: "Normal" };
+}
+
+const FLAG_TONE = {
+  ok: "bg-[var(--success-soft)] text-success",
+  warn: "bg-[var(--warning-soft)] text-warning",
+  bad: "bg-[var(--danger-soft)] text-danger",
+} as const;
+
+const VITAL_FIELDS: { key: VitalKey; label: string; placeholder: string; unit: string }[] = [
+  { key: "bp", label: "BP", placeholder: "120/80", unit: "mmHg" },
+  { key: "sugar", label: "Sugar", placeholder: "110", unit: "mg/dL" },
+  { key: "pulse", label: "Pulse", placeholder: "78", unit: "bpm" },
+  { key: "temp", label: "Temp", placeholder: "98.6", unit: "°F/°C" },
+  { key: "spo2", label: "SpO2", placeholder: "98", unit: "%" },
+];
+
 export function VitalsPanel({
   vitals,
   patients,
@@ -75,14 +127,36 @@ export function VitalsPanel({
       .filter((row) => row.pulse != null || row.sugar != null || row.spo2 != null || row.bp != null);
   }, [vitals]);
 
+  const lastForPatient = useMemo(
+    () =>
+      vitals
+        .filter((v) => v.patientId === form.patientId)
+        .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0],
+    [vitals, form.patientId],
+  );
+
+  const alerts = VITAL_FIELDS.map((f) => ({ f, flag: vitalFlag(f.key, form[f.key]) })).filter(
+    (x) => x.flag && x.flag.tone !== "ok",
+  );
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!VITAL_FIELDS.some((f) => form[f.key].trim())) {
+      setError("Enter at least one vital reading.");
+      return;
+    }
     setSaving(true);
     setError("");
+    const flagNote = alerts.map((a) => `${a.f.label} ${a.flag!.label}`).join(", ");
     const res = await fetch("/api/vitals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify({
+        ...form,
+        notes: flagNote
+          ? [form.notes.trim(), `⚠ ${flagNote}`].filter(Boolean).join(" · ")
+          : form.notes,
+      }),
     });
     const data = await res.json();
     setSaving(false);
@@ -137,45 +211,77 @@ export function VitalsPanel({
                   ))}
                 </Select>
               </FormField>
-              <FormField label="BP">
+              {lastForPatient ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper-2 px-2.5 py-1.5 text-xs sm:col-span-3">
+                  <span className="text-muted">
+                    Last · {formatDateTime(lastForPatient.recordedAt)} ·{" "}
+                    <span className="font-semibold text-heading">
+                      {[
+                        lastForPatient.bp && `BP ${lastForPatient.bp}`,
+                        lastForPatient.sugar && `Sugar ${lastForPatient.sugar}`,
+                        lastForPatient.pulse && `Pulse ${lastForPatient.pulse}`,
+                        lastForPatient.temp && `Temp ${lastForPatient.temp}`,
+                        lastForPatient.spo2 && `SpO2 ${lastForPatient.spo2}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className="font-semibold text-primary hover:underline"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        bp: lastForPatient.bp || "",
+                        sugar: lastForPatient.sugar || "",
+                        pulse: lastForPatient.pulse || "",
+                        temp: lastForPatient.temp || "",
+                        spo2: lastForPatient.spo2 || "",
+                      })
+                    }
+                  >
+                    Same as last
+                  </button>
+                </div>
+              ) : null}
+              <div className="grid grid-cols-2 gap-2 sm:col-span-3 sm:grid-cols-5">
+                {VITAL_FIELDS.map((f) => {
+                  const flag = vitalFlag(f.key, form[f.key]);
+                  return (
+                    <FormField key={f.key} label={`${f.label} (${f.unit})`}>
+                      <Input
+                        inputMode={f.key === "bp" ? "text" : "decimal"}
+                        placeholder={f.placeholder}
+                        value={form[f.key]}
+                        onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                      />
+                      {flag ? (
+                        <span
+                          className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${FLAG_TONE[flag.tone]}`}
+                        >
+                          {flag.label}
+                        </span>
+                      ) : null}
+                    </FormField>
+                  );
+                })}
+              </div>
+              <FormField label="Notes" className="sm:col-span-3">
                 <Input
-                  placeholder="120/80"
-                  value={form.bp}
-                  onChange={(e) => setForm({ ...form, bp: e.target.value })}
-                />
-              </FormField>
-              <FormField label="Sugar">
-                <Input
-                  value={form.sugar}
-                  onChange={(e) => setForm({ ...form, sugar: e.target.value })}
-                />
-              </FormField>
-              <FormField label="Pulse">
-                <Input
-                  value={form.pulse}
-                  onChange={(e) => setForm({ ...form, pulse: e.target.value })}
-                />
-              </FormField>
-              <FormField label="Temp">
-                <Input
-                  value={form.temp}
-                  onChange={(e) => setForm({ ...form, temp: e.target.value })}
-                />
-              </FormField>
-              <FormField label="SpO2">
-                <Input
-                  value={form.spo2}
-                  onChange={(e) => setForm({ ...form, spo2: e.target.value })}
-                />
-              </FormField>
-              <FormField label="Notes">
-                <Input
+                  placeholder="Optional observation"
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 />
               </FormField>
+              {alerts.length ? (
+                <p className="rounded-lg bg-[var(--danger-soft)] px-2.5 py-1.5 text-xs font-semibold text-danger sm:col-span-3">
+                  ⚠ Abnormal: {alerts.map((a) => `${a.f.label} ${a.flag!.label}`).join(", ")} — will be
+                  flagged in notes automatically.
+                </p>
+              ) : null}
               <div className="sm:col-span-3">
-                <Button type="submit" loading={saving} disabled={saving}>
+                <Button type="submit" loading={saving} disabled={saving} className="w-full sm:w-auto">
                   Record vitals
                 </Button>
               </div>

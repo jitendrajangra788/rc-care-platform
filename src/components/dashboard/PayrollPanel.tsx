@@ -179,7 +179,7 @@ export function PayrollPanel({
                   </div>
                   <div className="flex items-center gap-2">
                     <Link href={`/dashboard/admin/payroll/payout/${p.id}`} className="btn btn-outline btn-sm">
-                      Open
+                      View
                     </Link>
                     <Badge tone={p.status === "paid" ? "success" : "warning"}>{p.status}</Badge>
                     {p.status === "earned" ? (

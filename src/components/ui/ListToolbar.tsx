@@ -65,14 +65,14 @@ export function ListToolbar({
           Search
         </button>
       </form>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="-mx-2 flex items-center gap-2 overflow-x-auto px-2 pb-0.5 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
         {filters?.map((f) => (
           <button
             key={f.id}
             type="button"
             onClick={() => onFilterChange?.(f.id)}
             className={cn(
-              "rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+              "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
               activeFilter === f.id
                 ? "bg-primary text-[var(--sidebar-fg)]"
                 : "bg-paper-2 text-heading hover:bg-secondary",

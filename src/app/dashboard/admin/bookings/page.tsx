@@ -1,4 +1,5 @@
 import { readDb } from "@/lib/db";
+import { autoBookingStatus } from "@/lib/schedule";
 import { BookingsWorkspace } from "@/components/dashboard/BookingsWorkspace";
 import { SectionNav, crmNav } from "@/components/dashboard/DeskUi";
 
@@ -16,7 +17,7 @@ export default async function AdminBookingsPage({
     <div className="dash-stack">
       <SectionNav label="CRM" items={crmNav} />
       <BookingsWorkspace
-        bookings={db.bookings}
+        bookings={db.bookings.map((b) => ({ ...b, status: autoBookingStatus(b) }))}
         staff={db.staff}
         locations={db.careLocations || []}
         patients={db.patients || []}

@@ -175,7 +175,7 @@ export function InvoiceDetail({
                       {p.method.toUpperCase()} · {p.recordedByName} · {formatDateTime(p.createdAt)}
                     </p>
                   </div>
-                  <span className="text-xs font-semibold text-primary">Open</span>
+                  <span className="text-xs font-semibold text-primary">View</span>
                 </Link>
               </li>
             ))}

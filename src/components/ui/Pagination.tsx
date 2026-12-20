@@ -33,11 +33,11 @@ export function Pagination({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 border-t border-[var(--line)] pt-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-2 border-t border-[var(--line)] pt-3 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
-      <p className="text-sm text-muted">
+      <p className="text-xs text-muted sm:text-sm">
         Showing <span className="font-semibold text-heading">{from}–{to}</span> of{" "}
         <span className="font-semibold text-heading">{filteredCount}</span> {noun}
         {filteredCount !== total ? (

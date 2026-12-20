@@ -5,6 +5,8 @@ import { pushAudit } from "@/lib/audit";
 import { recordAssignmentChange } from "@/lib/assignment";
 import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import {
+  autoBookingStatus,
+  todayISO,
   defaultShiftTimes,
   findAssignmentConflicts,
   staffWorkBlock,
@@ -178,6 +180,7 @@ function syncAllotmentStaff(
 function defaultRate(shift: Booking["shift"] | undefined) {
   if (shift === "24hr") return 2200;
   if (shift === "Night" || shift === "12hr") return 1200;
+  if (shift === "10hr") return 1000;
   if (shift === "Visit") return 500;
   return 900;
 }
@@ -198,7 +201,10 @@ export async function GET() {
   const db = await readDb();
   const { bookingsForUser } = await import("@/lib/scope");
   const { isStaffOpsRole, normalizeRole } = await import("@/lib/permissions");
-  const bookings = bookingsForUser(db, session);
+  const bookings = bookingsForUser(db, session).map((b) => ({
+    ...b,
+    status: autoBookingStatus(b),
+  }));
   const role = normalizeRole(session.role);
   if (isStaffOpsRole(role)) {
     return NextResponse.json({ bookings, staff: db.staff });
@@ -247,9 +253,12 @@ export async function POST(req: Request) {
   if (shiftErr) return NextResponse.json({ error: shiftErr }, { status: 400 });
 
   const assignedStaffId = isAdmin ? body.assignedStaffId : undefined;
-  let status: Booking["status"] = body.status || "pending";
-  if (isAdmin && assignedStaffId && status === "pending") status = "assigned";
-  if (isAdmin && body.status) status = body.status;
+  const status: Booking["status"] = autoBookingStatus({
+    status: (isAdmin && body.status) || "pending",
+    assignedStaffId,
+    startDate: body.startDate || todayISO(),
+    endDate: body.endDate || undefined,
+  });
 
   const familyUserId = session?.role === "family" ? session.id : undefined;
   const patientId = isAdmin
@@ -504,7 +513,12 @@ export async function PATCH(req: Request) {
     startDate: nextStart,
     endDate: nextEnd,
     notes: nextNotes,
-    status: body.status || current.status,
+    status: autoBookingStatus({
+      status: body.status || current.status,
+      assignedStaffId: nextStaffId,
+      startDate: nextStart,
+      endDate: nextEnd,
+    }),
     assignedStaffId: nextStaffId,
     familyUserId: nextFamilyUserId,
     amount: typeof body.amount === "number" ? body.amount : current.amount,

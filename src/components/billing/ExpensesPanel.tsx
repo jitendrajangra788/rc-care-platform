@@ -203,7 +203,7 @@ export function ExpensesPanel({ expenses, staff }: { expenses: Expense[]; staff:
               <span>Date</span>
               <span>Note</span>
               <span>Amount</span>
-              <span>Open</span>
+              <span>View</span>
             </div>
             <ul>
               {rows.map((e) => {
@@ -221,7 +221,7 @@ export function ExpensesPanel({ expenses, staff }: { expenses: Expense[]; staff:
                         {who ? ` · ${who.name}` : ""}
                       </p>
                       <p className="font-display text-lg text-heading">{formatCurrency(e.amount)}</p>
-                      <span className="text-xs font-semibold text-primary">Open</span>
+                      <span className="text-xs font-semibold text-primary">View</span>
                     </Link>
                   </li>
                 );

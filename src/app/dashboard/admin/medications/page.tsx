@@ -55,7 +55,7 @@ export default async function AdminMedicationsPage() {
               <span>Dose</span>
               <span>Nurse</span>
               <span>When</span>
-              <span>Open</span>
+              <span>View</span>
             </div>
             <ul>
               {meds.map((m) => {
@@ -83,7 +83,7 @@ export default async function AdminMedicationsPage() {
                       </p>
                       <p className="text-sm text-muted">{staff?.name || nurseUser?.name || "—"}</p>
                       <p className="text-xs text-muted">{formatDateTime(m.timeGiven)}</p>
-                      <span className="text-xs font-semibold text-primary">Open</span>
+                      <span className="text-xs font-semibold text-primary">View</span>
                     </Link>
                   </li>
                 );

@@ -37,12 +37,12 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "soft-panel rounded-[var(--radius-md)] border border-[var(--line)] bg-surface p-3 shadow-[var(--shadow-xs)]",
+        "soft-panel rounded-xl border border-[var(--line)] bg-surface p-2.5 shadow-[var(--shadow-xs)]",
         className,
       )}
       style={
         !icon && toneEdge[tone]
-          ? { boxShadow: `inset 3px 0 0 ${toneEdge[tone]}, var(--shadow-xs)` }
+          ? { borderLeftWidth: "3px", borderLeftColor: toneEdge[tone] }
           : undefined
       }
     >
@@ -54,7 +54,7 @@ export function StatCard({
           </span>
         ) : null}
       </div>
-      <p className="font-display mt-1 text-xl font-semibold tabular-nums tracking-tight text-heading md:text-2xl">
+      <p className="font-display mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-heading md:text-xl">
         {value}
       </p>
       {hint ? <p className="mt-0.5 text-[11px] text-muted">{hint}</p> : null}

@@ -38,6 +38,7 @@ export const SHIFT_PRESETS: Record<
   Night: { label: "Night", hours: 12, start: "19:00", end: "07:00", crossesMidnight: true },
   Visit: { label: "Visit", hours: 2, start: "10:00", end: "12:00", crossesMidnight: false },
   "8hr": { label: "8 Hours", hours: 8, start: "08:00", end: "16:00", crossesMidnight: false },
+  "10hr": { label: "10 Hours", hours: 10, start: "08:00", end: "18:00", crossesMidnight: false },
   "12hr": { label: "12 Hours", hours: 12, start: "08:00", end: "20:00", crossesMidnight: false },
   "24hr": { label: "24 Hours", hours: 24, start: "08:00", end: "08:00", crossesMidnight: true },
 };
@@ -73,6 +74,17 @@ export function bookingDateSpan(booking: Booking, asOf = todayISO()) {
   return { from, to: from };
 }
 
+/** Derived status: pending → assigned → active → completed from staff + dates. Cancelled/completed stay manual. */
+export function autoBookingStatus(
+  b: Pick<Booking, "status" | "assignedStaffId" | "startDate" | "endDate">,
+  asOf = todayISO(),
+): BookingStatus {
+  if (b.status === "cancelled" || b.status === "completed") return b.status;
+  if (b.endDate && b.endDate < asOf) return b.assignedStaffId ? "completed" : "pending";
+  if (!b.assignedStaffId) return "pending";
+  return b.startDate <= asOf ? "active" : "assigned";
+}
+
 export function validateBookingDates(startDate?: string, endDate?: string) {
   if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
     return "Valid start date is required (YYYY-MM-DD).";
@@ -94,34 +106,7 @@ export function validateShiftTimes(
   if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) {
     return "Shift times must be HH:mm.";
   }
-  const [sh, sm] = start.split(":").map(Number);
-  const [eh, em] = end.split(":").map(Number);
-  const startMin = sh * 60 + sm;
-  const endMin = eh * 60 + em;
   const preset = SHIFT_PRESETS[shift];
-  let duration = endMin - startMin;
-  if (duration <= 0) duration += 24 * 60; // crosses midnight
-  const hours = duration / 60;
-  if (shift === "Visit") {
-    if (hours < 0.5 || hours > 4) return "A visit should be between 30 minutes and 4 hours.";
-    return null;
-  }
-  if (shift === "Morning" && (hours < 4 || hours > 8)) {
-    return "Morning shift should be about 4–8 hours.";
-  }
-  if (shift === "Night" && (hours < 8 || hours > 14)) {
-    return "Night shift should be about 8–14 hours.";
-  }
-  if (hours < 4 || hours > 26) return "Shift duration must be between 4 and 26 hours.";
-  if (shift === "8hr" && (hours < 6 || hours > 10)) {
-    return "8-hour shift duration should be about 6–10 hours.";
-  }
-  if (shift === "12hr" && (hours < 10 || hours > 14)) {
-    return "12-hour shift duration should be about 10–14 hours.";
-  }
-  if (shift === "24hr" && (hours < 20 || hours > 26)) {
-    return "24-hour shift duration should be about 20–26 hours.";
-  }
   if (!preset) return "Unknown shift type.";
   return null;
 }
@@ -301,6 +286,7 @@ export function dailyWorkload(
     Night: 0,
     Visit: 0,
     "8hr": 0,
+    "10hr": 0,
     "12hr": 0,
     "24hr": 0,
   } as Record<ShiftKind, number>;

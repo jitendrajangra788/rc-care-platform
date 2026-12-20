@@ -100,8 +100,8 @@ export function NursePatientChart({
 
   return (
     <div className="space-y-3">
-      <section className="ehr-patient-banner relative p-4 md:p-5">
-        <div className="relative z-[1] flex flex-wrap items-start justify-between gap-4">
+      <section className="ehr-patient-banner relative p-3 md:p-3.5">
+        <div className="relative z-[1] flex flex-wrap items-start justify-between gap-2.5">
           <div className="flex min-w-0 items-start gap-3">
             <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/15 font-display text-lg font-semibold text-white ring-1 ring-white/25">
               {initials || <UserRound className="h-6 w-6" />}
@@ -196,7 +196,7 @@ export function NursePatientChart({
             </button>
           ))}
         </div>
-        <div className="p-3 md:p-4">
+        <div className="p-2.5 md:p-3">
 
       {tab === "overview" ? (
         <div className="grid gap-3 lg:grid-cols-2">

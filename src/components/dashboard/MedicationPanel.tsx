@@ -97,6 +97,26 @@ export function MedicationPanel({
   }
 
   const selected = duties.find((d) => d.id === bookingId);
+  const recentMeds = Array.from(
+    new Map(
+      logs
+        .filter((l) => l.bookingId === bookingId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((l) => [l.medicineName.toLowerCase(), l] as const),
+    ).values(),
+  ).slice(0, 6);
+  const defaultRoute: Partial<Record<MedicationType, string>> = {
+    injection: "IM",
+    tablet: "Oral",
+    syrup: "Oral",
+    iv: "IV",
+    ointment: "Topical",
+  };
+  function nowLocal() {
+    const d = new Date();
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 16);
+  }
   const {
     page,
     pageCount,
@@ -183,6 +203,30 @@ export function MedicationPanel({
                 </div>
               ) : null}
 
+              {recentMeds.length ? (
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-muted">Repeat a recent medicine (auto-fill)</p>
+                  <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+                    {recentMeds.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setMedicineName(m.medicineName);
+                          setType(m.type);
+                          setDose(m.dose);
+                          setRoute(m.route || defaultRoute[m.type] || "");
+                          setTimeGiven(nowLocal());
+                        }}
+                        className="shrink-0 rounded-full border border-[var(--line)] bg-surface px-2.5 py-1 text-xs font-semibold text-heading hover:border-primary/40"
+                      >
+                        {m.medicineName} · {m.dose}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               <div>
                 <p className="mb-2 text-sm font-medium text-heading">Drug type</p>
                 <div className="flex flex-wrap gap-2">
@@ -190,7 +234,12 @@ export function MedicationPanel({
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => setType(opt.value)}
+                      onClick={() => {
+                        setType(opt.value);
+                        if (!route || Object.values(defaultRoute).includes(route)) {
+                          setRoute(defaultRoute[opt.value] || "");
+                        }
+                      }}
                       className={cn(
                         "btn btn-sm",
                         type === opt.value ? "btn-primary" : "btn-outline",
@@ -234,12 +283,21 @@ export function MedicationPanel({
                 </label>
                 <label className="block text-sm font-medium">
                   Time administered
-                  <input
-                    className="field mt-1.5"
-                    type="datetime-local"
-                    value={timeGiven}
-                    onChange={(e) => setTimeGiven(e.target.value)}
-                  />
+                  <div className="mt-1.5 flex gap-1.5">
+                    <input
+                      className="field"
+                      type="datetime-local"
+                      value={timeGiven}
+                      onChange={(e) => setTimeGiven(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setTimeGiven(nowLocal())}
+                      className="btn btn-outline btn-sm shrink-0 self-center"
+                    >
+                      Now
+                    </button>
+                  </div>
                 </label>
               </div>
 

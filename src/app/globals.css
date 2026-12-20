@@ -572,25 +572,19 @@ button.field.field-with-icon {
 .dash-stack {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.5rem;
   width: 100%;
-  max-width: 1280px;
+  max-width: none;
   padding-top: 0;
 }
 
 .dash-grid-stats {
   display: grid;
-  gap: 0.35rem;
-  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.4rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @media (min-width: 640px) {
-  .dash-grid-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
   .dash-grid-stats.cols-4 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -747,8 +741,8 @@ button.field.field-with-icon {
 .nurse-ops .nurse-hero-chip {
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.72);
-  padding: 0.65rem 0.85rem;
+  background: rgba(255, 255, 255, 0.86);
+  padding: 0.55rem 0.75rem;
 }
 
 /* Clinical workstation — US hospital EHR–style density (scoped to nurse ops) */
@@ -764,7 +758,7 @@ button.field.field-with-icon {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: #fff;
-  padding: 0.85rem 1rem;
+  padding: 0.6rem 0.75rem;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -788,9 +782,9 @@ button.field.field-with-icon {
 
 .nurse-ops .ehr-row {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.5rem;
   border-bottom: 1px solid var(--line);
-  padding: 0.9rem 1rem;
+  padding: 0.65rem 0.85rem;
   transition: background 0.12s ease;
 }
 
@@ -859,7 +853,7 @@ button.field.field-with-icon {
   flex-shrink: 0;
   border: 0;
   background: transparent;
-  padding: 0.85rem 0.95rem;
+  padding: 0.65rem 0.8rem;
   font-size: 0.8rem;
   font-weight: 650;
   color: var(--muted, #5b6b75);
@@ -985,7 +979,7 @@ svg {
 
   .nurse-ops .ehr-row {
     grid-template-columns: 1fr;
-    padding: 0.85rem 0.85rem;
+    padding: 0.6rem 0.75rem;
   }
 
   .nurse-ops .ehr-storyboard {
@@ -1086,7 +1080,7 @@ svg {
 }
 
 :root:has(.admin-ops) .dash-stack {
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
 :root:has(.admin-ops) .soft-panel,

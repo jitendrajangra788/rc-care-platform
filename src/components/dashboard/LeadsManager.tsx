@@ -709,7 +709,7 @@ export function LeadsManager({
           return (
             <div className="flex flex-wrap items-center gap-1.5">
               <Link href={`/dashboard/admin/leads/${lead.id}`} className="btn btn-outline btn-sm">
-                Open
+                View
               </Link>
               {lead.status === "converted" ? (
                 <Link
@@ -831,11 +831,30 @@ export function LeadsManager({
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
             </FormField>
-            <FormField label="Phone *">
+            <FormField
+              label="Phone *"
+              hint={(() => {
+                const d = form.phone.replace(/\D/g, "").slice(-10);
+                const hit = d.length === 10 ? items.find((l) => l.phone.replace(/\D/g, "").endsWith(d)) : null;
+                return hit ? `Already a lead: ${hit.name} (${hit.status})` : undefined;
+              })()}
+            >
               <Input
                 required
+                inputMode="tel"
                 value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                onChange={(e) => {
+                  const phone = e.target.value;
+                  const d = phone.replace(/\D/g, "").slice(-10);
+                  const hit = d.length === 10 ? items.find((l) => l.phone.replace(/\D/g, "").endsWith(d)) : null;
+                  setForm({
+                    ...form,
+                    phone,
+                    name: form.name || hit?.name || "",
+                    email: form.email || hit?.email || "",
+                    careType: hit?.careType || form.careType,
+                  });
+                }}
               />
             </FormField>
             <FormField label="Email">

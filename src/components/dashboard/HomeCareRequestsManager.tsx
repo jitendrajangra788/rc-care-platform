@@ -234,7 +234,7 @@ export function HomeCareRequestsManager({
                       <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
                         {row.urgency === "Urgent" ? <Badge tone="danger">Urgent</Badge> : null}
                         <Badge tone={tone[row.status]}>{label(row.status)}</Badge>
-                        <span className="btn btn-primary btn-sm">Open</span>
+                        <span className="btn btn-primary btn-sm">View</span>
                       </div>
                     </Link>
                   </li>

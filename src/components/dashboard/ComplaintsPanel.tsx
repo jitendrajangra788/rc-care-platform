@@ -151,7 +151,7 @@ export function ComplaintsPanel({
                 {canManage ? (
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--line)] pt-3">
                     <Link href={`/dashboard/admin/complaints/${c.id}`} className="btn btn-outline btn-sm">
-                      Open
+                      View
                     </Link>
                     {c.status === "open" ? (
                       <Button

@@ -324,7 +324,7 @@ export function StaffDirectory({
                         ) : null}
                         <Link href={href} className="btn btn-outline btn-sm" aria-label={`Open ${s.name}`}>
                           <Eye className="h-3.5 w-3.5" />
-                          <span>Open</span>
+                          <span>View</span>
                         </Link>
                         <button
                           type="button"

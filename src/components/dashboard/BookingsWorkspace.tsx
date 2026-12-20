@@ -1,6 +1,13 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ANNOUNCE_RELOAD_MS, reloadAfterSave } from "@/lib/client-refresh";
@@ -17,15 +24,21 @@ import {
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Crosshair,
   List,
+  Moon,
   MapPin,
   Navigation,
   Pencil,
+  RefreshCw,
   Search,
+  Sparkles,
+  Sun,
   Trash2,
   UserRound,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import type {
   Booking,
@@ -37,6 +50,7 @@ import type {
 } from "@/lib/types";
 import { formatCurrency, formatDate, formatPhone } from "@/lib/format";
 import {
+  autoBookingStatus,
   findAssignmentConflicts,
   todayISO,
   type ScheduleConflict,
@@ -85,6 +99,127 @@ const careTypes = [
   "24hr Nursing",
 ];
 
+const SHIFT_OPTIONS: {
+  value: Booking["shift"];
+  label: string;
+  start: string;
+  end: string;
+}[] = [
+  { value: "Morning", label: "Morning", start: "07:00", end: "13:00" },
+  { value: "Night", label: "Night", start: "19:00", end: "07:00" },
+  { value: "Visit", label: "Visit", start: "10:00", end: "12:00" },
+  { value: "24hr", label: "24 Hours", start: "08:00", end: "08:00" },
+];
+
+function StepCard({
+  icon: Icon,
+  title,
+  description,
+  action,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-[var(--radius-xl)] border border-[var(--line)] bg-surface p-3 shadow-[var(--shadow-sm)] sm:p-4">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-lg)] bg-[var(--primary-soft)] text-primary">
+            <Icon className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-semibold text-heading">{title}</h3>
+            {description ? (
+              <p className="mt-0.5 text-xs text-muted">{description}</p>
+            ) : null}
+          </div>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string }[];
+}) {
+  return (
+    <div className="inline-flex rounded-full border border-[var(--line)] bg-paper-2 p-1">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "rounded-full px-3.5 py-1.5 text-xs font-semibold transition",
+            value === o.value
+              ? "bg-surface text-primary shadow-[var(--shadow-sm)]"
+              : "text-muted hover:text-heading",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function suggestedRate(shift: Booking["shift"]) {
+  if (shift === "24hr") return 2200;
+  if (shift === "Night" || shift === "12hr") return 1200;
+  if (shift === "10hr") return 1000;
+  if (shift === "Visit") return 500;
+  return 900;
+}
+
+function matchesText(hay: string | undefined, needle: string) {
+  const a = (hay || "").trim().toLowerCase();
+  const b = needle.trim().toLowerCase();
+  return !!a && !!b && (a.includes(b) || b.includes(a));
+}
+
+function initials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .map((w) => w.charAt(0))
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "?"
+  );
+}
+
+function patientKey(b: Pick<Booking, "patientName" | "phone">) {
+  const name = b.patientName.trim().toLowerCase();
+  const phone = b.phone.replace(/\D/g, "");
+  return name ? `${name}|${phone}` : phone;
+}
+
+function isManualStatus(s: BookingStatus) {
+  return s === "completed" || s === "cancelled";
+}
+
+function shiftHours(start: string, end: string) {
+  if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return null;
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  let mins = eh * 60 + em - (sh * 60 + sm);
+  if (mins <= 0) mins += 24 * 60;
+  return Math.round((mins / 60) * 10) / 10;
+}
+
 const emptyForm = {
   patientId: "",
   patientMode: "existing" as "existing" | "new",
@@ -101,7 +236,7 @@ const emptyForm = {
   status: "pending" as BookingStatus,
   lat: "",
   lng: "",
-  geofenceRadiusM: "250",
+  geofenceRadiusM: "500",
   sitePin: "",
   locationId: "",
   shiftStartTime: "07:00",
@@ -132,6 +267,14 @@ function bookingTouchesDay(b: Booking, dayIso: string, asOf: string) {
   return dayIso >= from && dayIso <= to;
 }
 
+const STATUS_RANK: Record<BookingStatus, number> = {
+  active: 0,
+  pending: 1,
+  assigned: 2,
+  completed: 3,
+  cancelled: 4,
+};
+
 export function BookingsWorkspace({
   bookings,
   staff,
@@ -152,6 +295,10 @@ export function BookingsWorkspace({
   /** Open the create form on load (e.g. from a "New booking" link). */
   initialNew?: boolean;
 }) {
+  const [items, setItems] = useState<Booking[]>(bookings);
+  const [staffList, setStaffList] = useState<Staff[]>(staff);
+  const [syncing, setSyncing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<ViewMode>("list");
@@ -160,7 +307,7 @@ export function BookingsWorkspace({
   const [editing, setEditing] = useState<Booking | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [patientSearch, setPatientSearch] = useState("");
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [staffSearch, setStaffSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [conflicts, setConflicts] = useState<ScheduleConflict[]>([]);
@@ -170,6 +317,39 @@ export function BookingsWorkspace({
   const [rosterAnchor, setRosterAnchor] = useState(() =>
     parseISO(todayISO() + "T12:00:00"),
   );
+
+  useEffect(() => {
+    setItems(bookings);
+  }, [bookings]);
+
+  useEffect(() => {
+    setStaffList(staff);
+  }, [staff]);
+
+  const syncBookings = useCallback(async (silent = true) => {
+    if (!silent) setSyncing(true);
+    try {
+      const res = await fetch("/api/bookings", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.bookings)) setItems(data.bookings);
+      if (Array.isArray(data.staff)) setStaffList(data.staff);
+    } catch {
+      // Keep current list on transient network error.
+    } finally {
+      if (!silent) setSyncing(false);
+    }
+  }, []);
+
+  // Auto-sync every 30s when tab is visible and modal is closed.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !open) {
+        void syncBookings(true);
+      }
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, [open, syncBookings]);
 
   useEffect(() => {
     if (!initialPatientId) return;
@@ -197,15 +377,9 @@ export function BookingsWorkspace({
     if (!initialQuery) return;
     const id = window.setTimeout(() => {
       setQuery(initialQuery);
-      const hit = bookings.find(
-        (b) =>
-          b.id.toLowerCase() === initialQuery.trim().toLowerCase() ||
-          b.patientName.toLowerCase().includes(initialQuery.trim().toLowerCase()),
-      );
-      if (hit) setExpanded(hit.id);
     }, 0);
     return () => window.clearTimeout(id);
-  }, [initialQuery, bookings]);
+  }, [initialQuery]);
 
   useEffect(() => {
     if (!initialNew || initialPatientId) return;
@@ -230,34 +404,54 @@ export function BookingsWorkspace({
 
   const counts = useMemo(() => {
     return {
-      all: bookings.length,
-      pending: bookings.filter((b) => b.status === "pending").length,
-      assigned: bookings.filter((b) => b.status === "assigned").length,
-      active: bookings.filter((b) => b.status === "active").length,
-      completed: bookings.filter((b) => b.status === "completed").length,
-      urgent: bookings.filter((b) => b.priority === "urgent").length,
+      all: items.length,
+      pending: items.filter((b) => b.status === "pending").length,
+      assigned: items.filter((b) => b.status === "assigned").length,
+      active: items.filter((b) => b.status === "active").length,
+      completed: items.filter((b) => b.status === "completed").length,
+      urgent: items.filter((b) => b.priority === "urgent").length,
     };
-  }, [bookings]);
+  }, [items]);
 
   const filtered = useMemo(() => {
-    return bookings.filter((b) => {
-      const q = query.trim().toLowerCase();
-      const matchQ =
-        !q ||
-        b.patientName.toLowerCase().includes(q) ||
-        b.id.toLowerCase().includes(q) ||
-        b.phone.includes(q) ||
-        b.area.toLowerCase().includes(q) ||
-        b.careType.toLowerCase().includes(q);
-      const matchF =
-        filter === "all"
-          ? true
-          : filter === "urgent"
-            ? b.priority === "urgent"
-            : b.status === filter;
-      return matchQ && matchF;
-    });
-  }, [bookings, query, filter]);
+    const q = query.trim().toLowerCase();
+    return items
+      .filter((b) => {
+        const matchQ =
+          !q ||
+          b.patientName.toLowerCase().includes(q) ||
+          b.id.toLowerCase().includes(q) ||
+          b.phone.includes(q) ||
+          b.area.toLowerCase().includes(q) ||
+          b.careType.toLowerCase().includes(q);
+        const matchF =
+          filter === "all"
+            ? true
+            : filter === "urgent"
+              ? b.priority === "urgent"
+              : b.status === filter;
+        return matchQ && matchF;
+      })
+      .sort((a, b) => {
+        const urgDiff =
+          (b.priority === "urgent" ? 1 : 0) - (a.priority === "urgent" ? 1 : 0);
+        if (urgDiff !== 0) return urgDiff;
+        const rankDiff = STATUS_RANK[a.status] - STATUS_RANK[b.status];
+        if (rankDiff !== 0) return rankDiff;
+        return (b.createdAt || "").localeCompare(a.createdAt || "");
+      });
+  }, [items, query, filter]);
+
+  const teamByPatient = useMemo(() => {
+    const map = new Map<string, Booking[]>();
+    for (const b of items) {
+      if (b.status === "cancelled" || b.status === "completed") continue;
+      const key = patientKey(b);
+      if (!key) continue;
+      map.set(key, [...(map.get(key) || []), b]);
+    }
+    return map;
+  }, [items]);
 
   const { page, pageCount, pageSize, rows, setPage, setPageSize, resetPage } =
     usePagedList(filtered, 10);
@@ -282,11 +476,10 @@ export function BookingsWorkspace({
     return Array.from({ length: 7 }, (_, i) => addDays(start, i));
   }, [rosterAnchor]);
 
-  const previewConflicts = useMemo(() => {
-    if (!form.assignedStaffId) return [] as ScheduleConflict[];
+  const draftBooking = useMemo<Booking>(() => {
     const latNum = form.lat ? Number(form.lat) : undefined;
     const lngNum = form.lng ? Number(form.lng) : undefined;
-    const draft: Booking = {
+    return {
       id: editing?.id || "DRAFT",
       patientName: form.patient.name || "Patient",
       patientId: form.patientMode === "existing" ? form.patientId || undefined : undefined,
@@ -305,21 +498,54 @@ export function BookingsWorkspace({
       createdAt: editing?.createdAt || new Date().toISOString(),
       lat: Number.isFinite(latNum) ? latNum : undefined,
       lng: Number.isFinite(lngNum) ? lngNum : undefined,
-      geofenceRadiusM: form.geofenceRadiusM ? Number(form.geofenceRadiusM) : 250,
+      geofenceRadiusM: form.geofenceRadiusM ? Number(form.geofenceRadiusM) : 500,
       priority: form.priority,
     };
+  }, [form, editing]);
+
+  const previewConflicts = useMemo(() => {
+    if (!form.assignedStaffId) return [] as ScheduleConflict[];
     return findAssignmentConflicts({
       staffId: form.assignedStaffId,
-      booking: draft,
-      bookings,
+      booking: draftBooking,
+      bookings: items,
       leaves: [],
       availability: [],
     });
-  }, [form, editing, bookings]);
+  }, [form.assignedStaffId, draftBooking, items]);
+
+  const effectiveRate = form.amount ? Number(form.amount) : suggestedRate(form.shift);
+  const durationDays =
+    form.startDate && form.endDate && form.endDate >= form.startDate
+      ? Math.round(
+          (parseISO(form.endDate).getTime() - parseISO(form.startDate).getTime()) /
+            86400000,
+        ) + 1
+      : null;
+  const formAutoStatus = isManualStatus(form.status)
+    ? form.status
+    : autoBookingStatus({
+        status: "pending",
+        assignedStaffId: form.assignedStaffId || undefined,
+        startDate: form.startDate,
+        endDate: form.endDate || undefined,
+      });
 
   const mapLat = form.lat ? Number(form.lat) : NaN;
   const mapLng = form.lng ? Number(form.lng) : NaN;
   const hasMapCoords = Number.isFinite(mapLat) && Number.isFinite(mapLng);
+
+  const readinessChecks: [string, boolean][] = [
+    ["Patient name & phone", !!form.patient.name.trim() && !!form.patient.phone.trim()],
+    ["Care address", !!form.patient.address.trim()],
+    ["Care type & shift", !!form.careType && !!form.shift],
+    ["Start date", !!form.startDate],
+    ["GPS location", hasMapCoords],
+    ["Staff assigned", !!form.assignedStaffId],
+  ];
+  const readiness = Math.round(
+    (readinessChecks.filter(([, ok]) => ok).length / readinessChecks.length) * 100,
+  );
 
   function openCreate() {
     setEditing(null);
@@ -390,9 +616,10 @@ export function BookingsWorkspace({
       shift: b.shift,
       startDate: b.startDate,
       endDate: b.endDate || "",
-      shiftStartTime: b.shiftStartTime || (b.shift === "8hr" ? "08:00" : "08:00"),
+      shiftStartTime:
+        b.shiftStartTime || SHIFT_OPTIONS.find((o) => o.value === b.shift)?.start || "08:00",
       shiftEndTime:
-        b.shiftEndTime || (b.shift === "8hr" ? "16:00" : b.shift === "24hr" ? "08:00" : "20:00"),
+        b.shiftEndTime || SHIFT_OPTIONS.find((o) => o.value === b.shift)?.end || "20:00",
       amount: String(b.amount),
       priority: b.priority || "normal",
       notes: b.notes || "",
@@ -400,7 +627,7 @@ export function BookingsWorkspace({
       status: b.status,
       lat: typeof b.lat === "number" ? String(b.lat) : "",
       lng: typeof b.lng === "number" ? String(b.lng) : "",
-      geofenceRadiusM: String(b.geofenceRadiusM || 250),
+      geofenceRadiusM: String(b.geofenceRadiusM || 500),
       sitePin: b.sitePin || "",
       locationId:
         locations.find(
@@ -416,6 +643,34 @@ export function BookingsWorkspace({
     setConflicts([]);
     setError("");
     setOpen(true);
+  }
+
+  /** Second nurse for the same patient = a linked duty booking on the opposite shift. */
+  function openAddNurse(b: Booking) {
+    openEdit(b);
+    const taken = new Set(
+      (teamByPatient.get(patientKey(b)) || []).map((x) => x.shift),
+    );
+    const next =
+      SHIFT_OPTIONS.find((o) => o.value !== b.shift && !taken.has(o.value) && o.value !== "Visit") ||
+      SHIFT_OPTIONS.find((o) => o.value === b.shift)!;
+    const today = todayISO();
+    setEditing(null);
+    setForm((f) => ({
+      ...f,
+      assignedStaffId: "",
+      status: "pending",
+      shift: next.value,
+      shiftStartTime: next.start,
+      shiftEndTime: next.end,
+      startDate: b.startDate > today ? b.startDate : today,
+      sitePin: "",
+    }));
+    setWizardStep(2);
+    toast.success(
+      "Add nurse",
+      `${b.patientName} · ${next.label} shift — pick a nurse on the next step.`,
+    );
   }
 
   function setCareGps(lat: number, lng: number) {
@@ -444,7 +699,7 @@ export function BookingsWorkspace({
       },
       lat: String(loc.lat),
       lng: String(loc.lng),
-      geofenceRadiusM: String(loc.geofenceRadiusM || 250),
+      geofenceRadiusM: String(loc.geofenceRadiusM || 500),
     }));
     toast.success("Care location applied", loc.locationName);
   }
@@ -485,6 +740,9 @@ export function BookingsWorkspace({
       if (!form.careType || !form.shift || !form.startDate) {
         return "Care type, shift, and start date are required.";
       }
+      if (form.endDate && form.endDate < form.startDate) {
+        return "End date cannot be before start date (or leave it empty).";
+      }
       return null;
     }
     if (!form.lat || !form.lng) {
@@ -504,6 +762,16 @@ export function BookingsWorkspace({
       return;
     }
     setError("");
+    if (wizardStep === 2) {
+      autoMatchLocation();
+      if (!editing && !form.assignedStaffId && recommendedStaffId) {
+        pickStaff(recommendedStaffId);
+        toast.success(
+          "Staff auto-selected",
+          `${staffList.find((s) => s.id === recommendedStaffId)?.name || "Recommended staff"} — change or choose Assign later.`,
+        );
+      }
+    }
     // Defer step change so the Next click cannot land on "Update booking"
     // after the button swaps under the cursor.
     window.setTimeout(() => {
@@ -532,7 +800,11 @@ export function BookingsWorkspace({
       setError(stepErr);
       if (stepErr.includes("patient") || stepErr.includes("address") || stepErr.includes("CRM")) {
         setWizardStep(1);
-      } else if (stepErr.includes("Care type") || stepErr.includes("shift")) {
+      } else if (
+        stepErr.includes("Care type") ||
+        stepErr.includes("shift") ||
+        stepErr.includes("End date")
+      ) {
         setWizardStep(2);
       } else {
         setWizardStep(3);
@@ -555,7 +827,7 @@ export function BookingsWorkspace({
       careType: form.careType,
       shift: form.shift,
       startDate: form.startDate,
-      endDate: form.endDate || undefined,
+      endDate: form.endDate || (editing ? null : undefined),
       shiftStartTime: form.shiftStartTime || undefined,
       shiftEndTime: form.shiftEndTime || undefined,
       address: form.patient.address.trim(),
@@ -568,7 +840,7 @@ export function BookingsWorkspace({
       status: form.status,
       lat: Number.isFinite(latNum) ? latNum : undefined,
       lng: Number.isFinite(lngNum) ? lngNum : undefined,
-      geofenceRadiusM: form.geofenceRadiusM ? Number(form.geofenceRadiusM) : 250,
+      geofenceRadiusM: form.geofenceRadiusM ? Number(form.geofenceRadiusM) : 500,
       sitePin: form.sitePin.trim() || "",
       locationId,
       force: force || undefined,
@@ -616,8 +888,9 @@ export function BookingsWorkspace({
   async function confirmDeleteBooking() {
     if (!confirmDelete) return;
     setDeleteBusy(true);
+    const id = confirmDelete.id;
     const res = await fetch(
-      `/api/bookings?id=${encodeURIComponent(confirmDelete.id)}`,
+      `/api/bookings?id=${encodeURIComponent(id)}`,
       { method: "DELETE" },
     );
     setDeleteBusy(false);
@@ -626,29 +899,190 @@ export function BookingsWorkspace({
       toast.error("Delete failed", data.error);
       return;
     }
-    toast.success("Booking deleted successfully", confirmDelete.id);
+    setItems((prev) => prev.filter((b) => b.id !== id));
+    toast.success("Booking deleted", id);
     setConfirmDelete(null);
-    reloadAfterSave();
   }
 
   async function quickStatus(id: string, status: BookingStatus) {
+    setBusyId(id);
     const res = await fetch("/api/bookings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status }),
     });
+    setBusyId(null);
+    const data = await res.json();
     if (!res.ok) {
-      const data = await res.json();
       toast.error("Status update failed", data.error);
       return;
     }
-    toast.success("Status updated successfully", `${id} → ${status}`);
-    reloadAfterSave();
+    setItems((prev) =>
+      prev.map((b) => (b.id === id ? (data.booking ?? { ...b, status }) : b)),
+    );
+    toast.success("Status updated", `${id} → ${status}`);
   }
 
-  const availableStaff = staff.filter((s) => s.status !== "leave");
+  const availableStaff = useMemo(
+    () => staffList.filter((s) => s.status !== "leave"),
+    [staffList],
+  );
+
+  const rankedStaff = useMemo(() => {
+    const draft = { ...draftBooking };
+    return availableStaff
+      .map((s) => {
+        const conflicts = findAssignmentConflicts({
+          staffId: s.id,
+          booking: { ...draft, assignedStaffId: s.id },
+          bookings: items,
+          leaves: [],
+          availability: [],
+        }).length;
+        const pastShifts = Array.from(
+          new Set(
+            items
+              .filter((b) => b.assignedStaffId === s.id && b.status !== "cancelled")
+              .map((b) => b.shift),
+          ),
+        );
+        const staffShift =
+          s.dutyShift || (pastShifts.length === 1 ? pastShifts[0] : "");
+        const exactShift = !!staffShift && staffShift === form.shift;
+        const shiftFit =
+          !staffShift ||
+          exactShift ||
+          staffShift === "24hr" ||
+          form.shift === "24hr";
+        const areaFit = matchesText(s.area, form.patient.area);
+        const score =
+          (conflicts ? -100 : 0) +
+          (s.status === "available" ? 20 : 0) +
+          (exactShift ? 30 : shiftFit ? 15 : -30) +
+          (areaFit ? 10 : 0) +
+          (s.rating || 0) * 2;
+        return { staff: s, conflicts, shiftFit, exactShift, staffShift, areaFit, score };
+      })
+      .sort((a, c) => c.score - a.score);
+  }, [availableStaff, draftBooking, items, form.shift, form.patient.area]);
+
+  const recommendedStaffId =
+    rankedStaff[0] && rankedStaff[0].conflicts === 0 ? rankedStaff[0].staff.id : "";
+
+  const staffMatches = useMemo(() => {
+    const q = staffSearch.trim().toLowerCase();
+    return rankedStaff
+      .filter(
+        ({ staff: s, staffShift }) =>
+          !q ||
+          s.name.toLowerCase().includes(q) ||
+          s.role.toLowerCase().includes(q) ||
+          (s.area || "").toLowerCase().includes(q) ||
+          (staffShift || "any shift").toLowerCase().includes(q),
+      )
+      .sort((a, c) => {
+        const aSel = a.staff.id === form.assignedStaffId ? 1 : 0;
+        const cSel = c.staff.id === form.assignedStaffId ? 1 : 0;
+        if (aSel !== cSel) return cSel - aSel;
+        if (!!a.conflicts !== !!c.conflicts) return a.conflicts ? 1 : -1;
+        if (a.exactShift !== c.exactShift) return a.exactShift ? -1 : 1;
+        if (a.shiftFit !== c.shiftFit) return a.shiftFit ? -1 : 1;
+        return c.score - a.score;
+      });
+  }, [rankedStaff, staffSearch, form.assignedStaffId]);
+
+  function autoMatchLocation() {
+    if (form.lat && form.lng) return;
+    const loc = locations.find(
+      (l) =>
+        matchesText(l.address, form.patient.address) ||
+        matchesText(l.locationName, form.patient.name),
+    );
+    if (loc) applyLocation(loc.id);
+  }
+
+  function pickStaff(staffId: string) {
+    setForm((f) => ({
+      ...f,
+      assignedStaffId: staffId,
+      status: isManualStatus(f.status) ? f.status : staffId ? "assigned" : "pending",
+    }));
+  }
+
+  function findBestStaff(b: Booking): Staff | undefined {
+    const ranked = [...availableStaff].sort((a, c) => {
+      const aAvail = a.status === "available" ? 0 : 1;
+      const cAvail = c.status === "available" ? 0 : 1;
+      return aAvail - cAvail;
+    });
+    return ranked.find(
+      (s) =>
+        findAssignmentConflicts({
+          staffId: s.id,
+          booking: b,
+          bookings: items,
+          leaves: [],
+          availability: [],
+        }).length === 0,
+    );
+  }
+
+  async function quickAssignStaff(b: Booking, staffId: string) {
+    setBusyId(b.id);
+    const nextStatus: BookingStatus = staffId
+      ? b.status === "pending"
+        ? "assigned"
+        : b.status
+      : b.status === "assigned"
+        ? "pending"
+        : b.status;
+    const res = await fetch("/api/bookings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: b.id,
+        assignedStaffId: staffId || undefined,
+        clearStaff: !staffId,
+        status: nextStatus,
+      }),
+    });
+    setBusyId(null);
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error("Assignment failed", data.error || "Schedule conflict");
+      return;
+    }
+    setItems((prev) =>
+      prev.map((x) =>
+        x.id === b.id
+          ? (data.booking ?? {
+              ...x,
+              assignedStaffId: staffId || undefined,
+              status: nextStatus,
+            })
+          : x,
+      ),
+    );
+    const staffName = staffList.find((s) => s.id === staffId)?.name;
+    if (staffId) {
+      notifyEvent("duty", { dedupeKey: `assign-${b.id}-${staffId}` });
+      toast.success("Staff assigned", `${b.id} → ${staffName || staffId}`);
+    } else {
+      toast.success("Staff unassigned", b.id);
+    }
+  }
+
+  async function autoAssignBooking(b: Booking) {
+    const match = findBestStaff(b);
+    if (!match) {
+      toast.error("No conflict-free staff", "All active staff have overlapping duties.");
+      return;
+    }
+    await quickAssignStaff(b, match.id);
+  }
+
   const assignedStaffName =
-    staff.find((s) => s.id === form.assignedStaffId)?.name || "Unassigned";
+    staffList.find((s) => s.id === form.assignedStaffId)?.name || "Unassigned";
   const shownConflicts = conflicts.length ? conflicts : previewConflicts;
 
   return (
@@ -656,15 +1090,28 @@ export function BookingsWorkspace({
       <PageHeader
         eyebrow="Operations desk"
         title="Bookings"
-        subtitle="Create care bookings, assign staff, set GPS site, and track duty pipeline."
+        subtitle="Auto-synced duty pipeline with 1-click staff assignment and live status updates."
         action={
-          <button type="button" onClick={openCreate} className="btn btn-primary">
-            <CalendarPlus className="h-4 w-4" /> New booking
-          </button>
+          <div className="hidden items-center gap-2 sm:flex">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => void syncBookings(false)}
+              disabled={syncing}
+              title="Auto-syncs every 30s"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
+              <span className="hidden sm:inline">Live</span>
+            </Button>
+            <button type="button" onClick={openCreate} className="btn btn-primary shrink-0 whitespace-nowrap">
+              <CalendarPlus className="h-4 w-4 shrink-0" /> New booking
+            </button>
+          </div>
         }
       />
 
-      <div className="grid grid-cols-2 gap-2 xl:grid-cols-6">
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5 sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0">
         {(
           [
             ["all", "All", counts.all],
@@ -672,7 +1119,6 @@ export function BookingsWorkspace({
             ["assigned", "Assigned", counts.assigned],
             ["active", "Active", counts.active],
             ["completed", "Completed", counts.completed],
-            ["urgent", "Urgent", counts.urgent],
           ] as const
         ).map(([key, label, value]) => (
           <button
@@ -683,21 +1129,21 @@ export function BookingsWorkspace({
               resetPage();
             }}
             className={cn(
-              "rounded-[var(--radius-xl)] border px-4 py-2 text-left transition",
+              "flex shrink-0 items-center justify-between gap-2.5 rounded-[var(--radius-lg)] border px-3 py-2 text-left transition sm:shrink",
               filter === key
-                ? "border-primary bg-primary text-[var(--sidebar-fg)] shadow-[var(--shadow-md)]"
+                ? "border-primary bg-primary text-[var(--sidebar-fg)] shadow-[var(--shadow-sm)]"
                 : "border-[var(--line)] bg-surface hover:bg-paper-2",
             )}
           >
-            <p
+            <span
               className={cn(
-                "text-[11px] font-semibold uppercase tracking-[0.14em]",
-                filter === key ? "text-[var(--sidebar-fg)]/70" : "text-muted",
+                "text-[11px] font-semibold uppercase tracking-[0.12em]",
+                filter === key ? "text-[var(--sidebar-fg)]/80" : "text-muted",
               )}
             >
               {label}
-            </p>
-            <p className="mt-2 font-display text-3xl">{value}</p>
+            </span>
+            <span className="font-display text-lg leading-none">{value}</span>
           </button>
         ))}
       </div>
@@ -710,19 +1156,36 @@ export function BookingsWorkspace({
         }}
         placeholder="Search patient, booking ID, phone, area, care type..."
         actions={
-          <ViewToggle
-            value={view}
-            onChange={setView}
-            options={[
-              { id: "list", label: "List view", icon: List },
-              { id: "roster", label: "Calendar roster view", icon: CalendarDays },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {counts.urgent > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilter(filter === "urgent" ? "all" : "urgent");
+                  resetPage();
+                }}
+                className={cn(
+                  "btn btn-sm",
+                  filter === "urgent" ? "btn-primary" : "btn-outline",
+                )}
+              >
+                Urgent ({counts.urgent})
+              </button>
+            ) : null}
+            <ViewToggle
+              value={view}
+              onChange={setView}
+              options={[
+                { id: "list", label: "List view", icon: List },
+                { id: "roster", label: "Calendar roster view", icon: CalendarDays },
+              ]}
+            />
+          </div>
         }
       />
 
       {view === "list" ? (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           {filtered.length === 0 ? (
             <EmptyState
               title="No bookings found"
@@ -732,123 +1195,254 @@ export function BookingsWorkspace({
             />
           ) : (
             rows.map((b) => {
-              const nurse = staff.find((s) => s.id === b.assignedStaffId);
-              const isOpen = expanded === b.id;
+              const nurse = staffList.find((s) => s.id === b.assignedStaffId);
+              const isBusy = busyId === b.id;
+              const teammates = (teamByPatient.get(patientKey(b)) || []).filter(
+                (x) => x.id !== b.id,
+              );
+              const isClosed = b.status === "completed" || b.status === "cancelled";
               return (
                 <article
                   key={b.id}
-                  className="soft-panel overflow-hidden rounded-[var(--radius-2xl)]"
+                  className={cn(
+                    "soft-panel overflow-hidden rounded-[var(--radius-xl)] border-l-4 transition hover:border-primary/40 hover:shadow-[var(--shadow-md)]",
+                    b.priority === "urgent"
+                      ? "border-l-danger"
+                      : b.status === "active"
+                        ? "border-l-success"
+                        : b.status === "pending"
+                          ? "border-l-warning"
+                          : b.status === "assigned"
+                            ? "border-l-primary"
+                            : "border-l-[var(--line)]",
+                  )}
                 >
-                  <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between sm:p-2.5">
-                    <div className="min-w-0 w-full flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/dashboard/admin/bookings/${b.id}`} className="font-name text-lg text-heading hover:text-primary">
-                          {b.patientName}
-                        </Link>
-                        <StatusBadge status={b.status} />
-                        {b.priority === "urgent" ? (
-                          <Badge tone="danger">Urgent</Badge>
-                        ) : null}
-                      </div>
-                      <p className="break-words text-sm text-muted">
-                        {b.id} · {b.careType} · {b.shift} · {formatCurrency(b.amount)}
-                        /day
-                      </p>
-                      <p className="flex items-start gap-1.5 break-words text-sm text-muted">
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span className="min-w-0">
-                          {b.address}
-                          {b.area ? ` · ${b.area}` : ""}
-                        </span>
-                      </p>
-                      <p className="flex items-center gap-1.5 text-sm">
-                        <UserRound className="h-3.5 w-3.5 shrink-0 text-primary" />
-                        {nurse ? (
-                          <span className="min-w-0 break-words">
-                            {nurse.name} · {nurse.role}
+                  <div className="flex items-center gap-3 px-3 py-3 sm:px-4">
+                    <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--primary-soft)] text-sm font-semibold text-primary sm:grid">
+                      {initials(b.patientName)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <Link
+                            href={`/dashboard/admin/bookings/${b.id}`}
+                            className="font-name text-base font-semibold text-heading hover:text-primary"
+                          >
+                            {b.patientName}
+                          </Link>
+                          <StatusBadge status={b.status} />
+                          {b.priority === "urgent" ? (
+                            <Badge tone="danger">Urgent</Badge>
+                          ) : null}
+                          <span className="rounded bg-paper-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">
+                            {b.id}
                           </span>
-                        ) : (
-                          <span className="text-warning">Unassigned</span>
-                        )}
-                      </p>
-                      <p className="break-words text-xs text-muted">
-                        Start {formatDate(b.startDate)}
-                        {b.endDate ? ` → ${formatDate(b.endDate)}` : ""} ·{" "}
-                        {formatPhone(b.phone)}
-                        {b.patientAge ? ` · Age ${b.patientAge}` : ""}
-                      </p>
-                    </div>
-                    <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
-                      <Link href={`/dashboard/admin/bookings/${b.id}`} className="btn btn-outline btn-sm justify-center">
-                        Open
-                      </Link>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="justify-center"
-                        onClick={() => setExpanded(isOpen ? null : b.id)}
-                      >
-                        {isOpen ? "Hide" : "Manage"}
-                      </Button>
-                      <Button
-                        size="sm"
-                        className="justify-center"
-                        onClick={() => openEdit(b)}
-                      >
-                        <Pencil className="h-3.5 w-3.5" /> Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="justify-center text-danger"
-                        onClick={() => setConfirmDelete(b)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span className="sm:inline">Delete</span>
-                      </Button>
+                          <span className="text-xs font-medium text-heading">
+                            {b.careType}
+                          </span>
+                          <span className="text-xs text-muted">
+                            {formatPhone(b.phone)}
+                          </span>
+                        </div>
+                        <div className="flex w-full items-center gap-1.5 sm:w-auto">
+                          <span className="mr-auto rounded-[var(--radius-md)] bg-paper-2 px-2.5 py-1 text-sm font-semibold text-heading sm:mr-2">
+                            {formatCurrency(b.amount)}
+                            <span className="text-[11px] font-normal text-muted">/day</span>
+                          </span>
+                          <Link
+                            href={`/dashboard/admin/bookings/${b.id}`}
+                            className="btn btn-outline btn-sm"
+                          >
+                            View
+                          </Link>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => openEdit(b)}
+                            aria-label={`Edit ${b.id}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-danger"
+                            onClick={() => setConfirmDelete(b)}
+                            aria-label={`Delete ${b.id}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-heading">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
+                          {SHIFT_OPTIONS.find((o) => o.value === b.shift)?.label || b.shift}
+                          {b.shiftStartTime && b.shiftEndTime
+                            ? ` · ${b.shiftStartTime}–${b.shiftEndTime}`
+                            : ""}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" />
+                          {formatDate(b.startDate)}
+                          {b.endDate ? ` → ${formatDate(b.endDate)}` : " → Ongoing"}
+                        </span>
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                          <span className="truncate">
+                            {b.address}
+                            {b.area ? ` · ${b.area}` : ""}
+                          </span>
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  {isOpen ? (
-                    <div className="border-t border-[var(--line)] bg-paper-2/50 px-3 py-2">
-                      <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-muted">
-                        Quick status
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {(
-                          [
-                            "pending",
-                            "assigned",
-                            "active",
-                            "completed",
-                            "cancelled",
-                          ] as BookingStatus[]
-                        ).map((s) => (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] bg-paper-2/40 px-3 py-2 sm:px-4">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        Duty team
+                      </span>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-2 rounded-full border bg-surface py-1 pl-1 pr-1.5",
+                          nurse ? "border-primary/40" : "border-dashed border-warning/60",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "grid h-6 w-6 place-items-center rounded-full text-[10px] font-semibold",
+                            nurse
+                              ? "bg-primary text-[var(--sidebar-fg)]"
+                              : "bg-[var(--warning-soft)] text-warning",
+                          )}
+                        >
+                          {nurse ? initials(nurse.name) : "?"}
+                        </span>
+                        <select
+                          aria-label={`Assign staff for ${b.patientName}`}
+                          value={b.assignedStaffId || ""}
+                          disabled={isBusy || isClosed}
+                          onChange={(e) => void quickAssignStaff(b, e.target.value)}
+                          className={cn(
+                            "max-w-[9.5rem] bg-transparent text-xs font-semibold outline-none",
+                            nurse ? "text-heading" : "text-warning",
+                          )}
+                        >
+                          <option value="">Unassigned</option>
+                          {availableStaff.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                            b.shift === "Morning"
+                              ? "bg-[var(--warning-soft)] text-warning"
+                              : b.shift === "Night"
+                                ? "bg-[var(--primary-soft)] text-primary"
+                                : b.shift === "Visit"
+                                  ? "bg-[var(--success-soft)] text-success"
+                                  : "bg-paper-2 text-heading",
+                          )}
+                        >
+                          {b.shift === "Morning" ? (
+                            <Sun className="h-3 w-3" />
+                          ) : b.shift === "Night" ? (
+                            <Moon className="h-3 w-3" />
+                          ) : (
+                            <Clock className="h-3 w-3" />
+                          )}
+                          {SHIFT_OPTIONS.find((o) => o.value === b.shift)?.label || b.shift}
+                        </span>
+                      </span>
+                      {teammates.map((t) => {
+                        const tn = staffList.find((s) => s.id === t.assignedStaffId);
+                        return (
                           <button
-                            key={s}
+                            key={t.id}
                             type="button"
-                            onClick={() => quickStatus(b.id, s)}
-                            className={cn(
-                              "btn btn-sm capitalize",
-                              b.status === s ? "btn-primary" : "btn-outline",
-                            )}
+                            onClick={() => openEdit(t)}
+                            title={`${t.id} · ${t.shift} · open this duty`}
+                            className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-surface py-1 pl-1 pr-1.5 text-xs transition hover:border-primary/50"
                           >
-                            {s}
+                            <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--primary-soft)] text-[10px] font-semibold text-primary">
+                              {tn ? initials(tn.name) : "?"}
+                            </span>
+                            <span className="font-semibold text-heading">
+                              {tn?.name || "Unassigned"}
+                            </span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                                t.shift === "Morning"
+                                  ? "bg-[var(--warning-soft)] text-warning"
+                                  : t.shift === "Night"
+                                    ? "bg-[var(--primary-soft)] text-primary"
+                                    : t.shift === "Visit"
+                                      ? "bg-[var(--success-soft)] text-success"
+                                      : "bg-paper-2 text-heading",
+                              )}
+                            >
+                              {t.shift === "Morning" ? (
+                                <Sun className="h-3 w-3" />
+                              ) : t.shift === "Night" ? (
+                                <Moon className="h-3 w-3" />
+                              ) : (
+                                <Clock className="h-3 w-3" />
+                              )}
+                              {SHIFT_OPTIONS.find((o) => o.value === t.shift)?.label || t.shift}
+                            </span>
                           </button>
-                        ))}
-                      </div>
-                      {b.notes ? (
-                        <p className="mt-1.5 rounded-[var(--radius-lg)] bg-surface px-3 py-2 text-sm text-muted">
-                          Notes: {b.notes}
-                        </p>
+                        );
+                      })}
+                      {!isClosed ? (
+                        <button
+                          type="button"
+                          onClick={() => openAddNurse(b)}
+                          className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary/50 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-[var(--primary-soft)]"
+                        >
+                          + Add nurse
+                        </button>
                       ) : null}
-                      <p className="mt-3 text-xs text-muted">
-                        GPS: {b.lat ?? "—"}, {b.lng ?? "—"} · radius{" "}
-                        {b.geofenceRadiusM || 250}m
-                        {b.sitePin ? ` · Site PIN set` : " · No site PIN"}
-                      </p>
                     </div>
-                  ) : null}
+
+                    <div className="flex items-center gap-1.5">
+                      {!b.assignedStaffId && !isClosed ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={isBusy}
+                          onClick={() => void autoAssignBooking(b)}
+                          title="Automatically assign first conflict-free staff"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-primary" />
+                          Auto-assign
+                        </Button>
+                      ) : null}
+                      <select
+                        aria-label={`Status for ${b.patientName}`}
+                        value={isManualStatus(b.status) ? b.status : "auto"}
+                        disabled={isBusy}
+                        onChange={(e) =>
+                          void quickStatus(
+                            b.id,
+                            e.target.value === "auto"
+                              ? "pending"
+                              : (e.target.value as BookingStatus),
+                          )
+                        }
+                        className="h-8 rounded-[var(--radius-md)] border border-[var(--line)] bg-surface px-2 text-xs font-medium text-heading"
+                      >
+                        <option value="auto">Auto status</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </div>
+                  </div>
                 </article>
               );
             })
@@ -858,7 +1452,7 @@ export function BookingsWorkspace({
               page={page}
               pageCount={pageCount}
               pageSize={pageSize}
-              total={bookings.length}
+              total={items.length}
               filteredCount={filtered.length}
               onPageChange={setPage}
               onPageSizeChange={setPageSize}
@@ -940,7 +1534,7 @@ export function BookingsWorkspace({
                         <p className="text-[11px] text-muted">No duties</p>
                       ) : (
                         dayRows.slice(0, 6).map((b) => {
-                          const nurse = staff.find(
+                          const nurse = staffList.find(
                             (s) => s.id === b.assignedStaffId,
                           );
                           return (
@@ -979,10 +1573,10 @@ export function BookingsWorkspace({
 
       {open ? (
         <div className="fixed inset-0 z-50 grid place-items-end bg-[color-mix(in_srgb,var(--heading)_45%,transparent)] p-0 backdrop-blur-[2px] sm:place-items-center sm:p-4">
-          <div className="flex max-h-[96vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-[var(--radius-2xl)] bg-surface shadow-[var(--shadow-lg)] sm:max-h-[92vh] sm:rounded-[var(--radius-2xl)]">
-            <div className="flex items-center justify-between border-b border-[var(--line)] bg-surface/95 px-3 py-2 backdrop-blur md:px-3">
-              <div>
-                <h2 className="font-display text-2xl text-heading">
+          <div className="flex h-[100dvh] w-full max-w-3xl flex-col overflow-hidden bg-surface shadow-[var(--shadow-lg)] sm:h-auto sm:max-h-[92vh] sm:rounded-[var(--radius-2xl)] lg:max-w-5xl">
+            <div className="flex items-center justify-between border-b border-[var(--line)] bg-surface/95 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur md:px-3">
+              <div className="min-w-0">
+                <h2 className="truncate font-display text-xl text-heading sm:text-2xl">
                   {editing ? `Edit ${editing.id}` : "Create booking"}
                 </h2>
                 <p className="text-sm text-muted">
@@ -991,7 +1585,7 @@ export function BookingsWorkspace({
                     ? "Patient"
                     : wizardStep === 2
                       ? "Care plan"
-                      : "Staff & GPS"}
+                      : "Staff & location"}
                 </p>
               </div>
               <button
@@ -1003,7 +1597,7 @@ export function BookingsWorkspace({
               </button>
             </div>
 
-            <div className="border-b border-[var(--line)] px-3 py-3 md:px-3">
+            <div className="border-b border-[var(--line)] px-3 py-2 sm:py-3">
               <ol className="grid grid-cols-3 gap-2">
                 {(
                   [
@@ -1018,19 +1612,26 @@ export function BookingsWorkspace({
                       onClick={() => {
                         if (step < wizardStep) setWizardStep(step);
                       }}
-                      className={cn(
-                        "w-full rounded-[var(--radius-lg)] border px-3 py-2 text-left text-xs font-semibold transition",
-                        wizardStep === step
-                          ? "border-primary bg-[var(--primary-soft)] text-primary"
-                          : wizardStep > step
-                            ? "border-[var(--line)] bg-paper-2 text-heading"
-                            : "border-[var(--line)] text-muted",
-                      )}
+                      className="w-full text-left"
                     >
-                      <span className="block text-[10px] uppercase tracking-[0.14em]">
-                        Step {step}
+                      <span
+                        className={cn(
+                          "block h-1 rounded-full transition",
+                          wizardStep >= step ? "bg-primary" : "bg-[var(--line)]",
+                        )}
+                      />
+                      <span
+                        className={cn(
+                          "mt-1.5 block truncate text-xs sm:text-sm",
+                          wizardStep === step
+                            ? "font-semibold text-primary"
+                            : wizardStep > step
+                              ? "text-heading"
+                              : "text-muted",
+                        )}
+                      >
+                        {wizardStep > step ? `✓ ${label}` : wizardStep === step ? `${step}. ${label}` : label}
                       </span>
-                      {label}
                     </button>
                   </li>
                 ))}
@@ -1041,85 +1642,65 @@ export function BookingsWorkspace({
               onSubmit={onSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2.5 pb-28 md:p-3 md:pb-3">
+              <div className="flex min-h-0 flex-1">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-paper-2/40 p-2.5 sm:p-3 md:p-4">
                 {wizardStep === 1 ? (
-                  <section>
-                    <div className="flex flex-wrap items-end justify-between gap-2">
-                      <div>
-                        <p className="text-label text-primary">1 · Patient</p>
-                        <p className="mt-1 text-sm text-muted">
-                          Search CRM patients and pick one for this booking.
-                        </p>
-                      </div>
+                  <div className="space-y-3">
+                  <StepCard
+                    icon={UserRound}
+                    title="Patient"
+                    description="Pick an existing CRM patient or add a new one."
+                    action={
                       <Link
                         href="/dashboard/admin/patients"
-                        className="text-xs font-semibold text-primary"
+                        target="_blank"
+                        className="shrink-0 text-xs font-semibold text-primary hover:underline"
                       >
-                        Open patients CRM
+                        Patients CRM ↗
                       </Link>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((f) => ({
-                            ...f,
-                            patientMode: "existing",
-                            patientId: f.patientId || "",
-                            patient: f.patientId
-                              ? patients.find((p) => p.id === f.patientId)
-                                ? patientToForm(
-                                    patients.find((p) => p.id === f.patientId)!,
-                                  )
-                                : f.patient
-                              : f.patient,
-                          }))
-                        }
-                        className={cn(
-                          "rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                          form.patientMode === "existing"
-                            ? "bg-primary text-[var(--sidebar-fg)]"
-                            : "bg-paper-2 text-heading hover:bg-secondary",
-                        )}
-                      >
-                        Existing patient
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((f) => ({
-                            ...f,
-                            patientMode: "new",
-                            patientId: "",
-                            patient: emptyPatientForm(),
-                          }))
-                        }
-                        className={cn(
-                          "rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                          form.patientMode === "new"
-                            ? "bg-primary text-[var(--sidebar-fg)]"
-                            : "bg-paper-2 text-heading hover:bg-secondary",
-                        )}
-                      >
-                        New patient
-                      </button>
-                    </div>
+                    }
+                  >
+                    <Segmented
+                      value={form.patientMode}
+                      onChange={(mode) =>
+                        setForm((f) =>
+                          mode === "new"
+                            ? {
+                                ...f,
+                                patientMode: "new",
+                                patientId: "",
+                                patient: emptyPatientForm(),
+                              }
+                            : {
+                                ...f,
+                                patientMode: "existing",
+                                patient:
+                                  patients.find((p) => p.id === f.patientId) !== undefined
+                                    ? patientToForm(
+                                        patients.find((p) => p.id === f.patientId)!,
+                                      )
+                                    : f.patient,
+                              },
+                        )
+                      }
+                      options={[
+                        { value: "existing", label: "Existing patient" },
+                        { value: "new", label: "New patient" },
+                      ]}
+                    />
 
                     {form.patientMode === "existing" ? (
-                      <div className="mt-3 space-y-1.5">
-                        <FormField label="Search patients">
-                          <div className="relative">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-                            <Input
-                              className="field-with-icon"
-                              value={patientSearch}
-                              onChange={(e) => setPatientSearch(e.target.value)}
-                              placeholder="Name, phone, area, or patient ID…"
-                              autoFocus
-                            />
-                          </div>
-                        </FormField>
+                      <div className="mt-3 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)]">
+                        <div className="relative border-b border-[var(--line)]">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                          <input
+                            value={patientSearch}
+                            onChange={(e) => setPatientSearch(e.target.value)}
+                            placeholder="Search by name, phone, area or patient ID"
+                            autoFocus
+                            className="h-11 w-full bg-transparent pl-9 pr-3 text-sm text-heading outline-none placeholder:text-muted"
+                          />
+                        </div>
 
                         {patients.length === 0 ? (
                           <EmptyState
@@ -1141,7 +1722,7 @@ export function BookingsWorkspace({
                             description="Try another search, or create a new patient."
                           />
                         ) : (
-                          <ul className="max-h-56 space-y-2 overflow-y-auto">
+                          <ul className="max-h-60 divide-y divide-[var(--line)] overflow-y-auto">
                             {patientMatches.map((p) => {
                               const selected = form.patientId === p.id;
                               return (
@@ -1150,27 +1731,39 @@ export function BookingsWorkspace({
                                     type="button"
                                     onClick={() => selectPatient(p.id)}
                                     className={cn(
-                                      "flex w-full items-start justify-between gap-2 rounded-[var(--radius-xl)] border px-3 py-3 text-left transition",
+                                      "flex w-full items-center gap-3 px-3 py-2.5 text-left transition",
                                       selected
-                                        ? "border-primary bg-[var(--primary-soft)]"
-                                        : "border-[var(--line)] hover:bg-paper-2",
+                                        ? "bg-[var(--primary-soft)]"
+                                        : "hover:bg-paper-2",
                                     )}
                                   >
-                                    <div className="min-w-0">
-                                      <p className="font-semibold text-heading">
+                                    <span
+                                      className={cn(
+                                        "grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-semibold",
+                                        selected
+                                          ? "bg-primary text-[var(--sidebar-fg)]"
+                                          : "bg-[var(--primary-soft)] text-primary",
+                                      )}
+                                    >
+                                      {p.name.trim().charAt(0).toUpperCase() || "P"}
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                      <span className="block truncate font-semibold text-heading">
                                         {p.name}
-                                      </p>
-                                      <p className="mt-0.5 text-sm text-muted">
+                                      </span>
+                                      <span className="block truncate text-sm text-muted">
                                         {formatPhone(p.phone)}
                                         {p.area ? ` · ${p.area}` : ""}
-                                      </p>
-                                      {p.address ? (
-                                        <p className="mt-1 truncate text-xs text-muted">
-                                          {p.address}
-                                        </p>
-                                      ) : null}
-                                    </div>
-                                    <StatusBadge status={p.status || "active"} />
+                                        {p.address ? ` · ${p.address}` : ""}
+                                      </span>
+                                    </span>
+                                    {selected ? (
+                                      <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-[var(--sidebar-fg)]">
+                                        Selected
+                                      </span>
+                                    ) : (
+                                      <StatusBadge status={p.status || "active"} />
+                                    )}
                                   </button>
                                 </li>
                               );
@@ -1179,95 +1772,126 @@ export function BookingsWorkspace({
                         )}
                       </div>
                     ) : null}
+                  </StepCard>
 
-                    <div className="mt-3">
-                      <PatientFormFields
-                        value={form.patient}
-                        onChange={(patient) =>
-                          setForm((f) => ({ ...f, patient }))
-                        }
-                        showNotes
-                      />
-                    </div>
+                  <StepCard
+                    icon={Pencil}
+                    title="Patient details"
+                    description="Same fields as Patients CRM — edits sync on save."
+                  >
+                    <PatientFormFields
+                      value={form.patient}
+                      onChange={(patient) =>
+                        setForm((f) => ({ ...f, patient }))
+                      }
+                      showNotes
+                    />
+                  </StepCard>
 
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <StepCard
+                    icon={Sparkles}
+                    title="Contact & priority"
+                    description="Urgent bookings are pinned to the top of the list."
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
                       <FormField label="Guardian / contact name">
                         <Input
                           value={form.guardianName}
+                          placeholder="e.g. Son / daughter name"
                           onChange={(e) =>
                             setForm({ ...form, guardianName: e.target.value })
                           }
                         />
                       </FormField>
-                      <FormField label="Priority">
-                        <Select
+                      <div>
+                        <p className="mb-1.5 text-sm font-medium text-heading">Priority</p>
+                        <Segmented
                           value={form.priority}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              priority: e.target.value as "normal" | "urgent",
-                            })
-                          }
-                        >
-                          <option value="normal">Normal</option>
-                          <option value="urgent">Urgent</option>
-                        </Select>
-                      </FormField>
+                          onChange={(priority) => setForm({ ...form, priority })}
+                          options={[
+                            { value: "normal", label: "Normal" },
+                            { value: "urgent", label: "Urgent" },
+                          ]}
+                        />
+                      </div>
                     </div>
-                  </section>
+                  </StepCard>
+                  </div>
                 ) : null}
 
                 {wizardStep === 2 ? (
-                  <section>
-                    <p className="text-label text-primary">2 · Care plan</p>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      <FormField label="Care type *">
-                        <Select
-                          value={form.careType}
-                          onChange={(e) =>
-                            setForm({ ...form, careType: e.target.value })
-                          }
+                  <div className="space-y-3">
+                  <StepCard
+                    icon={Sparkles}
+                    title="Care type"
+                    description="What kind of care does the patient need?"
+                  >
+                    <div className="flex flex-wrap gap-2">
+                      {careTypes.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setForm({ ...form, careType: c })}
+                          className={cn(
+                            "rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
+                            form.careType === c
+                              ? "border-primary bg-primary text-[var(--sidebar-fg)]"
+                              : "border-[var(--line)] bg-surface text-heading hover:border-primary/50",
+                          )}
                         >
-                          {careTypes.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </Select>
-                      </FormField>
-                      <FormField label="Shift *">
-                        <Select
-                          value={form.shift}
-                          onChange={(e) => {
-                            const shift = e.target.value as Booking["shift"];
-                            const preset =
-                              shift === "Night"
-                                ? { start: "19:00", end: "07:00" }
-                                : shift === "Visit"
-                                  ? { start: "10:00", end: "12:00" }
-                                  : shift === "8hr"
-                                    ? { start: "08:00", end: "16:00" }
-                                    : shift === "12hr"
-                                      ? { start: "08:00", end: "20:00" }
-                                      : shift === "24hr"
-                                        ? { start: "08:00", end: "08:00" }
-                                        : { start: "07:00", end: "13:00" };
-                            setForm({
-                              ...form,
-                              shift,
-                              shiftStartTime: preset.start,
-                              shiftEndTime: preset.end,
-                            });
-                          }}
-                        >
-                          <option value="Morning">Morning</option>
-                          <option value="Night">Night</option>
-                          <option value="Visit">Visit</option>
-                          {form.shift === "8hr" || form.shift === "12hr" || form.shift === "24hr" ? (
-                            <option value={form.shift}>{form.shift} (existing)</option>
-                          ) : null}
-                        </Select>
-                      </FormField>
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </StepCard>
+
+                  <StepCard
+                    icon={Clock}
+                    title="Shift & timing"
+                    description="Pick a shift, then set any start and end time."
+                    action={
+                      shiftHours(form.shiftStartTime, form.shiftEndTime) !== null ? (
+                        <span className="shrink-0 rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-xs font-semibold text-primary">
+                          {shiftHours(form.shiftStartTime, form.shiftEndTime)} hr / day
+                        </span>
+                      ) : null
+                    }
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          {SHIFT_OPTIONS.map((o) => {
+                            const active = form.shift === o.value;
+                            return (
+                              <button
+                                key={o.value}
+                                type="button"
+                                onClick={() =>
+                                  setForm({
+                                    ...form,
+                                    shift: o.value,
+                                    shiftStartTime: o.start,
+                                    shiftEndTime: o.end,
+                                  })
+                                }
+                                className={cn(
+                                  "rounded-[var(--radius-lg)] border-2 px-3 py-2.5 text-left transition",
+                                  active
+                                    ? "border-primary bg-[var(--primary-soft)] text-primary"
+                                    : "border-[var(--line)] bg-surface hover:border-primary/40",
+                                )}
+                              >
+                                <span className="block text-sm font-semibold">
+                                  {o.label}
+                                </span>
+                                <span className="block text-[11px] text-muted">
+                                  {o.start} – {o.end}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                       <FormField label="Shift start">
                         <Input
                           type="time"
@@ -1286,7 +1910,16 @@ export function BookingsWorkspace({
                           }
                         />
                       </FormField>
-                      <FormField label="Start date">
+                    </div>
+                  </StepCard>
+
+                  <StepCard
+                    icon={CalendarDays}
+                    title="Schedule"
+                    description="End date is optional — leave empty for ongoing care."
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField label="Start date *">
                         <Input
                           type="date"
                           value={form.startDate}
@@ -1296,88 +1929,465 @@ export function BookingsWorkspace({
                         />
                       </FormField>
                       <FormField label="End date (optional)">
-                        <Input
-                          type="date"
-                          value={form.endDate}
-                          onChange={(e) =>
-                            setForm({ ...form, endDate: e.target.value })
-                          }
-                        />
+                        <div className="flex gap-2">
+                          <Input
+                            type="date"
+                            min={form.startDate}
+                            value={form.endDate}
+                            onChange={(e) =>
+                              setForm({ ...form, endDate: e.target.value })
+                            }
+                          />
+                          {form.endDate ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setForm({ ...form, endDate: "" })}
+                              aria-label="Clear end date"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : null}
+                        </div>
                       </FormField>
+                      <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-muted">Quick duration:</span>
+                        {(
+                          [
+                            [0, "Ongoing"],
+                            [7, "1 week"],
+                            [15, "15 days"],
+                            [30, "1 month"],
+                            [90, "3 months"],
+                          ] as const
+                        ).map(([days, label]) => {
+                          const target =
+                            days && form.startDate
+                              ? format(
+                                  addDays(parseISO(form.startDate + "T12:00:00"), days - 1),
+                                  "yyyy-MM-dd",
+                                )
+                              : "";
+                          const active = form.endDate === target;
+                          return (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={() => setForm({ ...form, endDate: target })}
+                              className={cn(
+                                "rounded-full border px-3 py-1 text-xs font-medium transition",
+                                active
+                                  ? "border-primary bg-[var(--primary-soft)] text-primary"
+                                  : "border-[var(--line)] text-heading hover:border-primary/50",
+                              )}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </StepCard>
+
+                  <StepCard
+                    icon={Pencil}
+                    title="Rate & notes"
+                    description="Leave the rate empty to use the default for this shift."
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
                       <FormField label="Daily rate (₹)">
                         <Input
                           type="number"
                           value={form.amount}
+                          placeholder={`Auto · ₹${suggestedRate(form.shift)}`}
                           onChange={(e) =>
                             setForm({ ...form, amount: e.target.value })
                           }
                         />
                       </FormField>
+                      <div className="flex items-end">
+                        <p className="w-full rounded-[var(--radius-lg)] bg-paper-2 px-3 py-2.5 text-sm text-muted">
+                          {durationDays ? (
+                            <>
+                              Estimated total ({durationDays} days):{" "}
+                              <span className="font-semibold text-heading">
+                                {formatCurrency(effectiveRate * durationDays)}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              Ongoing ·{" "}
+                              <span className="font-semibold text-heading">
+                                {formatCurrency(effectiveRate * 30)}
+                              </span>{" "}
+                              / month est.
+                            </>
+                          )}
+                        </p>
+                      </div>
                       <FormField label="Booking notes" className="sm:col-span-2">
                         <Textarea
                           value={form.notes}
+                          placeholder="Medical needs, diet, special instructions…"
                           onChange={(e) =>
                             setForm({ ...form, notes: e.target.value })
                           }
                         />
                       </FormField>
                     </div>
-                  </section>
+                  </StepCard>
+                  </div>
                 ) : null}
 
                 {wizardStep === 3 ? (
-                  <section>
-                    <p className="text-label text-primary">3 · Staff & care location</p>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      <FormField label="Assigned staff">
-                        <Select
-                          value={form.assignedStaffId}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              assignedStaffId: e.target.value,
-                            })
-                          }
-                        >
-                          <option value="">Assign later</option>
-                          {availableStaff.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name} · {s.role} · {s.status}
-                            </option>
-                          ))}
-                        </Select>
-                      </FormField>
+                  <div className="space-y-3">
+                  <StepCard
+                    icon={UserRound}
+                    title="Assign staff"
+                    description="Green badge = this booking's shift. Morning / Night shown on every staff."
+                    action={
+                      form.assignedStaffId ? (
+                        <span className="shrink-0 rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-xs font-semibold text-primary">
+                          {assignedStaffName}
+                        </span>
+                      ) : null
+                    }
+                  >
+                    {(() => {
+                      const key = patientKey({
+                        patientName: form.patient.name,
+                        phone: form.patient.phone,
+                      });
+                      const otherDuties = key
+                        ? (teamByPatient.get(key) || []).filter(
+                            (x) => x.id !== editing?.id,
+                          )
+                        : [];
+                      const slots = [
+                        {
+                          id: editing?.id || "CURRENT",
+                          shift: form.shift,
+                          start: form.shiftStartTime,
+                          end: form.shiftEndTime,
+                          staffName: form.assignedStaffId
+                            ? assignedStaffName
+                            : "Unassigned",
+                          isCurrent: true,
+                        },
+                        ...otherDuties.map((d) => ({
+                          id: d.id,
+                          shift: d.shift,
+                          start: d.shiftStartTime || "",
+                          end: d.shiftEndTime || "",
+                          staffName:
+                            staffList.find((s) => s.id === d.assignedStaffId)?.name ||
+                            "Unassigned",
+                          isCurrent: false,
+                        })),
+                      ];
+                      return (
+                        <div className="mb-3 rounded-[var(--radius-lg)] border border-[var(--line)] bg-paper-2/60 p-2.5">
+                          <div className="mb-2 flex items-center justify-between text-xs">
+                            <span className="font-semibold text-heading">
+                              {form.patient.name || "Patient"} · Shift schedule
+                            </span>
+                            <span className="text-muted">
+                              {slots.length} {slots.length === 1 ? "shift" : "shifts"}
+                            </span>
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {slots.map((slot) => (
+                              <div
+                                key={slot.id}
+                                className={cn(
+                                  "flex items-center justify-between gap-2 rounded-[var(--radius-md)] border px-2.5 py-2",
+                                  slot.isCurrent
+                                    ? "border-primary bg-[var(--primary-soft)]"
+                                    : "border-[var(--line)] bg-surface",
+                                )}
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className={cn(
+                                        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                                        slot.shift === "Morning"
+                                          ? "bg-[var(--warning-soft)] text-warning"
+                                          : slot.shift === "Night"
+                                            ? "bg-[var(--primary-soft)] text-primary"
+                                            : slot.shift === "Visit"
+                                              ? "bg-[var(--success-soft)] text-success"
+                                              : "bg-paper-2 text-heading",
+                                      )}
+                                    >
+                                      {slot.shift === "Morning" ? (
+                                        <Sun className="h-3 w-3" />
+                                      ) : slot.shift === "Night" ? (
+                                        <Moon className="h-3 w-3" />
+                                      ) : (
+                                        <Clock className="h-3 w-3" />
+                                      )}
+                                      {SHIFT_OPTIONS.find((o) => o.value === slot.shift)?.label || slot.shift}
+                                    </span>
+                                    {slot.isCurrent ? (
+                                      <span className="text-[10px] font-semibold text-primary">
+                                        Editing
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <p className="mt-1 truncate text-sm font-semibold text-heading">
+                                    {slot.staffName}
+                                  </p>
+                                  {slot.start && slot.end ? (
+                                    <p className="text-[11px] text-muted">
+                                      {slot.start}–{slot.end}
+                                    </p>
+                                  ) : null}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <div className="overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)]">
+                      <div className="relative border-b border-[var(--line)]">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                        <input
+                          value={staffSearch}
+                          onChange={(e) => setStaffSearch(e.target.value)}
+                          placeholder="Search by name, role, area or shift — Morning / Night"
+                          className="h-11 w-full bg-transparent pl-9 pr-3 text-sm text-heading outline-none placeholder:text-muted"
+                        />
+                      </div>
+                      <ul className="divide-y divide-[var(--line)]">
+                        {staffMatches.length === 0 ? (
+                          <li className="px-3 py-4 text-center text-sm text-muted">
+                            No staff match this search.
+                          </li>
+                        ) : (
+                          staffMatches.map(({ staff: s, conflicts: busy, shiftFit, exactShift, staffShift, areaFit }, i) => {
+                            const selected = form.assignedStaffId === s.id;
+                            const recommended = s.id === recommendedStaffId;
+                            const firstBusy =
+                              !!busy && !selected && (i === 0 || !staffMatches[i - 1].conflicts || staffMatches[i - 1].staff.id === form.assignedStaffId);
+                            return (
+                              <li key={s.id}>
+                                {firstBusy ? (
+                                  <p className="bg-paper-2 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                                    Busy · overlapping duty
+                                  </p>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => pickStaff(selected ? "" : s.id)}
+                                  className={cn(
+                                    "flex w-full items-center gap-3 px-3 py-3 text-left transition",
+                                    selected
+                                      ? "bg-[var(--primary-soft)] ring-2 ring-inset ring-primary"
+                                      : busy
+                                        ? "opacity-60 hover:opacity-100 hover:bg-paper-2"
+                                        : "hover:bg-paper-2",
+                                  )}
+                                >
+                                  <span
+                                    className={cn(
+                                      "grid h-11 w-11 shrink-0 place-items-center rounded-full text-sm font-semibold",
+                                      selected
+                                        ? "bg-primary text-[var(--sidebar-fg)]"
+                                        : "bg-[var(--primary-soft)] text-primary",
+                                    )}
+                                  >
+                                    {selected ? (
+                                      "✓"
+                                    ) : (
+                                      s.name
+                                        .split(/\s+/)
+                                        .map((w) => w.charAt(0))
+                                        .join("")
+                                        .slice(0, 2)
+                                        .toUpperCase()
+                                    )}
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                    <span className="flex items-center gap-1.5">
+                                      <span className="truncate font-semibold text-heading">
+                                        {s.name}
+                                      </span>
+                                      {recommended ? (
+                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                                          <Sparkles className="h-3 w-3" /> Recommended
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                    <span className="block truncate text-sm text-muted">
+                                      {s.role}
+                                      {s.area ? ` · ${s.area}` : ""}
+                                      {s.rating ? ` · ★ ${s.rating}` : ""}
+                                    </span>
+                                    <span
+                                      className={cn(
+                                        "mt-0.5 block truncate text-[11px] font-semibold",
+                                        exactShift
+                                          ? "text-success"
+                                          : shiftFit
+                                            ? "text-muted"
+                                            : "text-danger",
+                                      )}
+                                    >
+                                      {exactShift
+                                        ? `✓ ${form.shift} shift match`
+                                        : !staffShift
+                                          ? `Any shift · can do ${form.shift}`
+                                          : shiftFit
+                                            ? `${form.shift} booking`
+                                            : `✕ ${staffShift} only · not for ${form.shift}`}
+                                      {areaFit ? " · Nearby area" : ""}
+                                    </span>
+                                  </span>
+                                  <span className="flex shrink-0 flex-col items-end gap-1">
+                                    <span
+                                      className={cn(
+                                        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide",
+                                        exactShift
+                                          ? "bg-primary text-[var(--sidebar-fg)]"
+                                          : !staffShift
+                                            ? "border border-dashed border-[var(--line)] bg-surface text-muted"
+                                            : staffShift === "Morning"
+                                              ? "bg-[var(--warning-soft)] text-warning"
+                                              : staffShift === "Night"
+                                                ? "bg-[var(--primary-soft)] text-primary"
+                                                : staffShift === "Visit"
+                                                  ? "bg-[var(--success-soft)] text-success"
+                                                  : "bg-paper-2 text-heading",
+                                      )}
+                                    >
+                                      {staffShift === "Morning" ? (
+                                        <Sun className="h-3.5 w-3.5" />
+                                      ) : staffShift === "Night" ? (
+                                        <Moon className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <Clock className="h-3.5 w-3.5" />
+                                      )}
+                                      {staffShift
+                                        ? `${SHIFT_OPTIONS.find((o) => o.value === staffShift)?.label || staffShift}`
+                                        : "Any shift"}
+                                    </span>
+                                    <span
+                                      className={cn(
+                                        "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                                        selected
+                                          ? "bg-primary text-[var(--sidebar-fg)]"
+                                          : busy
+                                            ? "bg-[var(--danger-soft)] text-danger"
+                                            : s.status === "available"
+                                              ? "bg-[var(--success-soft)] text-success"
+                                              : "bg-[var(--warning-soft)] text-warning",
+                                      )}
+                                    >
+                                      {selected
+                                        ? "Selected"
+                                        : busy
+                                          ? "Busy"
+                                          : s.status === "available"
+                                            ? "Available"
+                                            : "On duty"}
+                                    </span>
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })
+                        )}
+                      </ul>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => pickStaff("")}
+                      className={cn(
+                        "mt-2 flex w-full items-center justify-between rounded-[var(--radius-lg)] px-1 py-2 text-sm transition",
+                        !form.assignedStaffId ? "text-primary" : "text-heading hover:text-primary",
+                      )}
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium">
+                        <Clock className="h-4 w-4" /> Assign later
+                      </span>
+                      <span className="text-muted">Booking stays pending</span>
+                    </button>
+                  </StepCard>
+
+                    <div className="grid gap-3">
+                      <StepCard
+                        icon={Sparkles}
+                        title="Booking status"
+                        description="Automatic from staff and dates. Override only to complete or cancel."
+                      >
                       <FormField label="Status">
                         <Select
-                          value={form.status}
+                          value={isManualStatus(form.status) ? form.status : "auto"}
                           onChange={(e) =>
                             setForm({
                               ...form,
-                              status: e.target.value as BookingStatus,
+                              status:
+                                e.target.value === "auto"
+                                  ? "pending"
+                                  : (e.target.value as BookingStatus),
                             })
                           }
                         >
-                          <option value="pending">Pending</option>
-                          <option value="assigned">Assigned</option>
-                          <option value="active">Active</option>
+                          <option value="auto">
+                            Auto ·{" "}
+                            {autoBookingStatus({
+                              status: "pending",
+                              assignedStaffId: form.assignedStaffId || undefined,
+                              startDate: form.startDate,
+                              endDate: form.endDate || undefined,
+                            })}
+                          </option>
                           <option value="completed">Completed</option>
                           <option value="cancelled">Cancelled</option>
                         </Select>
+                        <span className="mt-1 block text-[11px] text-muted">
+                          Auto: no staff = pending, staff = assigned, start date = active, end date passed = completed.
+                        </span>
                       </FormField>
+                      </StepCard>
 
-                      <div className="sm:col-span-2 rounded-[var(--radius-xl)] border border-[var(--line)] bg-paper-2/60 p-3 sm:p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-heading">
-                            <MapPin className="mr-1 inline h-4 w-4 text-primary" />
-                            Care location (address + GPS)
-                          </p>
-                          <Link
-                            href="/dashboard/admin/locations"
-                            className="text-xs font-semibold text-primary"
-                            target="_blank"
-                          >
-                            Manage locations
-                          </Link>
+                      <div className="rounded-[var(--radius-xl)] border border-[var(--line)] bg-surface p-3 shadow-[var(--shadow-sm)] sm:p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-lg)] bg-[var(--primary-soft)] text-primary">
+                              <MapPin className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <h3 className="text-[15px] font-semibold text-heading">
+                                Care location & GPS
+                              </h3>
+                              <p className="mt-0.5 text-xs text-muted">
+                                Staff must be inside the geofence to mark attendance.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span
+                              className={cn(
+                                "rounded-full px-2.5 py-1 text-xs font-semibold",
+                                hasMapCoords
+                                  ? "bg-[var(--success-soft)] text-success"
+                                  : "bg-[var(--warning-soft)] text-warning",
+                              )}
+                            >
+                              {hasMapCoords ? "GPS set" : "GPS needed"}
+                            </span>
+                            <Link
+                              href="/dashboard/admin/locations"
+                              className="text-xs font-semibold text-primary hover:underline"
+                              target="_blank"
+                            >
+                              Locations ↗
+                            </Link>
+                          </div>
                         </div>
 
                         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -1466,7 +2476,7 @@ export function BookingsWorkspace({
                               type="number"
                               min={50}
                               max={2000}
-                              placeholder="250"
+                              placeholder="500"
                               value={form.geofenceRadiusM}
                               onChange={(e) =>
                                 setForm({
@@ -1530,7 +2540,7 @@ export function BookingsWorkspace({
                                 radiusM={
                                   form.geofenceRadiusM
                                     ? Number(form.geofenceRadiusM)
-                                    : 250
+                                    : 500
                                 }
                                 onLocationChange={setCareGps}
                               />
@@ -1605,7 +2615,7 @@ export function BookingsWorkspace({
                         ) : null}
                       </Alert>
                     ) : null}
-                  </section>
+                  </div>
                 ) : null}
 
                 {error && !shownConflicts.length ? (
@@ -1613,9 +2623,120 @@ export function BookingsWorkspace({
                 ) : null}
               </div>
 
-              <div className="sticky bottom-0 z-10 border-t border-[var(--line)] bg-surface/95 px-3 py-2 backdrop-blur md:px-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                  <div className="min-w-0 rounded-[var(--radius-xl)] border border-[var(--line)] bg-paper-2/70 px-3 py-2.5 text-sm">
+              <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-[var(--line)] bg-surface p-4 lg:block">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Booking summary
+                </p>
+                <div className="mt-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted">Ready to save</span>
+                    <span className="font-semibold text-heading">{readiness}%</span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all"
+                      style={{ width: `${readiness}%` }}
+                    />
+                  </div>
+                </div>
+
+                <dl className="mt-4 space-y-3 text-sm">
+                  {(
+                    [
+                      [
+                        "Patient",
+                        form.patient.name || "Not selected",
+                        form.patient.phone ? formatPhone(form.patient.phone) : "",
+                      ],
+                      ["Care", form.careType, form.priority === "urgent" ? "Urgent" : ""],
+                      [
+                        "Shift",
+                        SHIFT_OPTIONS.find((o) => o.value === form.shift)?.label || form.shift,
+                        `${form.shiftStartTime}–${form.shiftEndTime}${
+                          shiftHours(form.shiftStartTime, form.shiftEndTime) !== null
+                            ? ` · ${shiftHours(form.shiftStartTime, form.shiftEndTime)} hr`
+                            : ""
+                        }`,
+                      ],
+                      [
+                        "Dates",
+                        formatDate(form.startDate),
+                        form.endDate
+                          ? `→ ${formatDate(form.endDate)}${durationDays ? ` · ${durationDays} days` : ""}`
+                          : "→ Ongoing",
+                      ],
+                      [
+                        "Rate",
+                        `${formatCurrency(effectiveRate)}/day`,
+                        form.amount ? "" : "Auto by shift",
+                      ],
+                      ["Staff", assignedStaffName, ""],
+                      [
+                        "Location",
+                        form.patient.address || "Address pending",
+                        hasMapCoords ? "GPS set" : "GPS pending",
+                      ],
+                    ] as const
+                  ).map(([label, value, sub]) => (
+                    <div key={label}>
+                      <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                        {label}
+                      </dt>
+                      <dd className="mt-0.5 truncate font-medium text-heading">{value}</dd>
+                      {sub ? <dd className="truncate text-xs text-muted">{sub}</dd> : null}
+                    </div>
+                  ))}
+                </dl>
+
+                <div className="mt-4 flex items-center justify-between rounded-[var(--radius-lg)] bg-paper-2 px-3 py-2">
+                  <span className="text-xs text-muted">Status</span>
+                  <StatusBadge status={formAutoStatus} />
+                </div>
+                {durationDays ? (
+                  <div className="mt-2 flex items-center justify-between rounded-[var(--radius-lg)] bg-[var(--primary-soft)] px-3 py-2">
+                    <span className="text-xs text-primary">Estimated total</span>
+                    <span className="font-semibold text-primary">
+                      {formatCurrency(effectiveRate * durationDays)}
+                    </span>
+                  </div>
+                ) : null}
+
+                <ul className="mt-4 space-y-1.5 text-xs">
+                  {readinessChecks.map(([label, ok]) => (
+                    <li
+                      key={label}
+                      className={cn("flex items-center gap-2", ok ? "text-success" : "text-muted")}
+                    >
+                      <span
+                        className={cn(
+                          "grid h-4 w-4 place-items-center rounded-full text-[10px]",
+                          ok ? "bg-[var(--success-soft)]" : "border border-[var(--line)]",
+                        )}
+                      >
+                        {ok ? "✓" : ""}
+                      </span>
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+              </aside>
+              </div>
+
+              <div className="sticky bottom-0 z-10 border-t border-[var(--line)] bg-surface/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between lg:justify-end">
+                  <div className="flex items-center justify-between gap-2 text-xs sm:hidden">
+                    <span className="truncate font-semibold text-heading">
+                      {form.patient.name || "Patient not selected"}
+                      <span className="font-normal text-muted">
+                        {" · "}
+                        {SHIFT_OPTIONS.find((o) => o.value === form.shift)?.label || form.shift}
+                        {" · "}
+                        {assignedStaffName}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-semibold text-primary">{readiness}%</span>
+                  </div>
+                  <div className="hidden min-w-0 rounded-[var(--radius-xl)] border border-[var(--line)] bg-paper-2/70 px-3 py-2.5 text-sm sm:block lg:hidden">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
                       Summary
                     </p>
@@ -1627,7 +2748,7 @@ export function BookingsWorkspace({
                     </p>
                     <p className="mt-0.5 truncate text-xs text-muted">
                       {form.careType} · {form.shift} · {formatDate(form.startDate)}
-                      {form.endDate ? ` → ${formatDate(form.endDate)}` : ""}
+                      {form.endDate ? ` → ${formatDate(form.endDate)}` : " → Ongoing"}
                       {form.amount
                         ? ` · ${formatCurrency(Number(form.amount))}/day`
                         : ""}
@@ -1639,22 +2760,25 @@ export function BookingsWorkspace({
                         : " · GPS pending"}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => setOpen(false)}
-                    >
-                      Cancel
-                    </Button>
+                  <div className="flex gap-2 [&>*]:flex-1 sm:flex-wrap sm:[&>*]:flex-none">
+                    <div className="hidden sm:block">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setOpen(false)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
                     {wizardStep > 1 ? (
-                      <Button type="button" variant="secondary" onClick={goBack}>
+                      <Button type="button" variant="secondary" className="h-11 sm:h-auto" onClick={goBack}>
                         Back
                       </Button>
                     ) : null}
                     {wizardStep < 3 ? (
                       <Button
                         type="button"
+                        className="h-11 sm:h-auto"
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -1666,6 +2790,7 @@ export function BookingsWorkspace({
                     ) : (
                       <Button
                         type="button"
+                        className="h-11 sm:h-auto"
                         disabled={saving}
                         loading={saving}
                         onClick={() => void saveBooking()}
@@ -1679,6 +2804,20 @@ export function BookingsWorkspace({
             </form>
           </div>
         </div>
+      ) : null}
+
+      {!open ? (
+        <>
+          <div className="h-16 sm:hidden" aria-hidden />
+          <button
+            type="button"
+            onClick={openCreate}
+            aria-label="New booking"
+            className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-14 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-[var(--sidebar-fg)] shadow-[var(--shadow-lg)] transition active:scale-95 sm:hidden"
+          >
+            <CalendarPlus className="h-5 w-5" /> New
+          </button>
+        </>
       ) : null}
 
       <ConfirmDialog

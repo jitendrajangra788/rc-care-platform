@@ -16,11 +16,11 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
-      <div className="min-w-0 max-w-3xl">
+      <div className="min-w-0">
         {eyebrow ? <p className="text-label text-primary">{eyebrow}</p> : null}
         <h1
           className={cn(
@@ -37,7 +37,7 @@ export function PageHeader({
         ) : null}
       </div>
       {action ? (
-        <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:w-auto [&_.btn]:w-full sm:[&_.btn]:w-auto">
+        <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:w-auto [&_.btn]:flex-1 [&_.btn]:whitespace-nowrap sm:[&_.btn]:flex-none">
           {action}
         </div>
       ) : null}

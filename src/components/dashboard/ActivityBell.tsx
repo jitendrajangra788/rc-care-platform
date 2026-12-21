@@ -13,6 +13,8 @@ import {
   unlockNotificationSound,
   type NotifyEvent,
 } from "@/lib/notification-sound";
+import { toast } from "@/components/ui/toast";
+import { reloadAfterSave } from "@/lib/client-refresh";
 
 type BellItem = {
   id: string;
@@ -110,7 +112,21 @@ export function ActivityBell({ historyHref }: { historyHref?: string }) {
       for (const item of merged) seen.current.add(item.id);
       if (primed.current && fresh.length) {
         const top = EVENT_PRIORITY.map((ev) => fresh.find((f) => f.event === ev)).find(Boolean);
-        if (top) notifyEvent(top.event, { dedupeKey: top.id });
+        if (top) {
+          notifyEvent(top.event, { dedupeKey: top.id });
+          toast.info(top.title, top.detail);
+        }
+        const el = document.activeElement as HTMLElement | null;
+        const typing =
+          el &&
+          (el.tagName === "INPUT" ||
+            el.tagName === "TEXTAREA" ||
+            el.tagName === "SELECT" ||
+            el.isContentEditable);
+        const modalOpen = !!document.querySelector(
+          '[role="dialog"], [aria-modal="true"], .fixed.inset-0.z-50',
+        );
+        if (!typing && !modalOpen) reloadAfterSave();
       }
       primed.current = true;
 
@@ -140,7 +156,7 @@ export function ActivityBell({ historyHref }: { historyHref?: string }) {
     const boot = window.setTimeout(() => void load(false), 800);
     const t = window.setInterval(() => {
       if (document.visibilityState === "visible") void load(false);
-    }, 15000);
+    }, 8000);
     const onVis = () => {
       if (document.visibilityState === "visible") void load(false);
     };

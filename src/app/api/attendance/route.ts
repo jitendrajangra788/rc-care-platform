@@ -430,7 +430,7 @@ export async function POST(req: Request) {
     detail: `${booking.patientName} · ${booking.id}${dutyComplete ? " · DUTY COMPLETE" : ""}${
       isAdminMark ? " · desk mark" : ""
     }`,
-    href: "/dashboard/admin/staff",
+    href: "/dashboard/admin/attendance",
     actorId: session.id,
     actorName: session.name,
   });

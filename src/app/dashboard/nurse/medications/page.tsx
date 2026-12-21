@@ -5,7 +5,6 @@ import { buildNurseDesk } from "@/lib/nurse-desk";
 import { medicationsForUser, nurseView } from "@/lib/scope";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { MedicationPanel } from "@/components/dashboard/MedicationPanel";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { StatCard } from "@/components/ui/StatCard";
 
 export default async function NurseMedicationsPage() {
@@ -18,7 +17,7 @@ export default async function NurseMedicationsPage() {
   const logs = medicationsForUser(db, user);
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · Clinical"
         title="Medicine"
@@ -44,7 +43,6 @@ export default async function NurseMedicationsPage() {
         />
       </div>
       <MedicationPanel duties={desk.activeDuties} logs={logs} />
-      <NurseMobileDock />
     </div>
   );
 }

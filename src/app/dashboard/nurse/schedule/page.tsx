@@ -5,7 +5,6 @@ import { readDb } from "@/lib/db";
 import { dutiesForStaff, nurseView, staffForUser } from "@/lib/scope";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { NurseScheduleBoard } from "@/components/dashboard/NurseScheduleBoard";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { StatCard } from "@/components/ui/StatCard";
 
 export default async function NurseSchedulePage() {
@@ -20,7 +19,7 @@ export default async function NurseSchedulePage() {
   const onLeave = leaves.filter((l) => l.status === "approved" || l.status === "pending");
 
   return (
-    <div className="dash-stack !gap-1.5 pb-20 md:!gap-2 md:pb-0">
+    <div className="dash-stack !gap-1.5 md:!gap-2">
       <PageHeader
         eyebrow="Roster"
         title="My schedule"
@@ -58,7 +57,6 @@ export default async function NurseSchedulePage() {
       </div>
 
       <NurseScheduleBoard duties={duties} leaves={leaves} />
-      <NurseMobileDock />
     </div>
   );
 }

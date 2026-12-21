@@ -4,16 +4,24 @@ import { pushAudit } from "@/lib/audit";
 import { readDb, writeDb, withDbWrite } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { normalizeRole } from "@/lib/permissions";
+import { phoneKey, phonesMatch } from "@/lib/phone";
 import type { Role, User } from "@/lib/types";
 import { parseBody, roleSchema } from "@/lib/validation";
 import { z } from "zod";
 
 const createUserSchema = z.object({
   name: z.string().min(2).max(120),
-  email: z.string().email(),
+  // Phone is the primary login id; email is optional.
+  email: z
+    .union([z.string().email(), z.literal("")])
+    .optional()
+    .transform((v) => (v || "").trim().toLowerCase()),
   password: z.string().min(6).max(200),
   role: roleSchema,
-  phone: z.string().max(30).optional(),
+  phone: z
+    .string()
+    .trim()
+    .refine((v) => phoneKey(v).length === 10, { message: "Enter a valid 10-digit mobile number" }),
 });
 
 export async function GET() {
@@ -36,17 +44,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error || "Invalid" }, { status: 400 });
   }
   const db = await readDb();
-  if (db.users.some((u) => u.email.toLowerCase() === parsed.data!.email.toLowerCase())) {
+  const phone = parsed.data!.phone.trim();
+  // Without an email, store an internal auto-generated login email from the phone.
+  // It is never shown in the directory; the phone number is the login id.
+  const loginEmail =
+    parsed.data!.email || `${phoneKey(phone)}@phone.roshancare.in`;
+  if (db.users.some((u) => u.email.toLowerCase() === loginEmail)) {
     return NextResponse.json({ error: "Email already exists" }, { status: 409 });
+  }
+  if (db.users.some((u) => phonesMatch(phone, u.phone))) {
+    return NextResponse.json({ error: "Phone number already exists" }, { status: 409 });
   }
   const row: User = {
     id: `u-${Date.now()}`,
     name: parsed.data.name.trim(),
-    email: parsed.data.email.trim().toLowerCase(),
+    email: loginEmail,
     password: hashPassword(parsed.data.password),
     // patient is an alias of family (one home-care portal)
     role: normalizeRole(parsed.data.role) as Role,
-    phone: parsed.data.phone?.trim(),
+    phone,
     active: true,
   };
   db.users.unshift(row);
@@ -87,12 +103,32 @@ export async function PATCH(req: Request) {
   if (body.password && String(body.password).length > 0 && String(body.password).length < 6) {
     return NextResponse.json({ error: "Password must be at least 6 characters" }, { status: 400 });
   }
+  const nextPhone =
+    body.phone !== undefined ? String(body.phone).trim() : cur.phone;
+  if (
+    nextPhone !== cur.phone &&
+    nextPhone &&
+    db.users.some((u) => u.id !== cur.id && phonesMatch(nextPhone, u.phone))
+  ) {
+    return NextResponse.json({ error: "Phone number already exists" }, { status: 409 });
+  }
+  // Keep the internal phone-based login email in sync when only the phone changes.
+  const syncedEmail =
+    nextEmail === cur.email && cur.email.endsWith("@phone.roshancare.in") && nextPhone
+      ? `${phoneKey(nextPhone)}@phone.roshancare.in`
+      : nextEmail;
+  if (
+    syncedEmail !== cur.email &&
+    db.users.some((u) => u.id !== cur.id && u.email.toLowerCase() === syncedEmail)
+  ) {
+    return NextResponse.json({ error: "Email already exists" }, { status: 409 });
+  }
   db.users[idx] = {
     ...cur,
     name: body.name?.trim() || cur.name,
-    email: nextEmail,
+    email: syncedEmail,
     role: body.role ? normalizeRole(body.role) : cur.role,
-    phone: body.phone !== undefined ? String(body.phone).trim() : cur.phone,
+    phone: nextPhone,
     active: typeof body.active === "boolean" ? body.active : cur.active,
     password: body.password ? hashPassword(String(body.password)) : cur.password,
   };

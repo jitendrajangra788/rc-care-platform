@@ -45,7 +45,7 @@ const labelMap: Record<string, string> = {
   notes: "Care Notes",
   profile: "Profile",
   hr: "Leave & Docs",
-  live: "Live Care",
+  live: "Live care",
   updates: "Updates",
   patients: "Patients",
   locations: "Locations",

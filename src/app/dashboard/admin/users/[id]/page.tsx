@@ -20,13 +20,14 @@ export default async function AdminUserDetailPage({
   if (!user) notFound();
   const role = normalizeRole(user.role);
   const staff = db.staff.find((s) => s.userId === user.id);
+  const realEmail = user.email.endsWith("@phone.roshancare.in") ? null : user.email;
 
   return (
     <div className="dash-stack">
       <PageHeader
         eyebrow="System · User"
         title={titleCase(user.name)}
-        subtitle={user.email}
+        subtitle={user.phone || realEmail || ""}
         action={
           <Link href="/dashboard/admin/users" className="btn btn-outline btn-sm">
             <ArrowLeft className="h-3.5 w-3.5" /> All users
@@ -45,7 +46,7 @@ export default async function AdminUserDetailPage({
         <RecordFacts
           rows={[
             { label: "Name", value: titleCase(user.name) },
-            { label: "Email", value: user.email },
+            { label: "Email", value: realEmail || "Not set · login with mobile" },
             { label: "Role", value: role.replace(/_/g, " ") },
             { label: "Phone", value: user.phone || "—" },
             { label: "Login", value: user.active === false ? "Disabled" : "Active" },

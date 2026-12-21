@@ -392,6 +392,36 @@ body {
     background-color var(--duration) var(--ease-out);
 }
 
+/* Lock background page scroll whenever any modal dialog is open */
+html:has([aria-modal="true"]),
+html:has([aria-modal="true"]) body {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
+/* Mobile app feel: no iOS zoom on focus, no grey tap flash, comfortable tap targets */
+@media (max-width: 767px) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    overscroll-behavior-y: none;
+  }
+  .field,
+  input.field,
+  select.field,
+  textarea.field {
+    font-size: 16px !important;
+    min-height: 2.75rem;
+  }
+  .btn {
+    min-height: 2.5rem;
+  }
+  .dash-stack table {
+    font-size: 0.8125rem;
+  }
+}
+
 /* Leading icon inside field — beats .field padding shorthand (pl-10 / 2.5rem) */
 .field.field-with-icon,
 input.field.field-with-icon,
@@ -574,8 +604,26 @@ button.field.field-with-icon {
   flex-direction: column;
   gap: 0.5rem;
   width: 100%;
-  max-width: none;
+  max-width: 100%;
+  min-width: 0;
   padding-top: 0;
+}
+
+.dash-stack > *,
+.dash-stack .grid > *,
+.dash-stack .soft-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Drawer popups stay a centered card on desktop, not full-width */
+@media (min-width: 640px) {
+  .dash-stack .grid > .rc-drawer-panel {
+    max-width: 30rem;
+  }
+  .dash-stack .grid > .rc-drawer-panel.rc-drawer-panel-wide {
+    max-width: 42.5rem;
+  }
 }
 
 .dash-grid-stats {

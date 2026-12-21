@@ -1,11 +1,12 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { FileUp, CalendarDays } from "lucide-react";
+import { CalendarDays, CheckCircle2, FileUp, Plus, Upload } from "lucide-react";
 import type { LeaveRequest, StaffDocument } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Panel } from "@/components/dashboard/DashboardShell";
 import { reloadAfterSave } from "@/lib/client-refresh";
@@ -30,8 +31,12 @@ export function NurseExtras({
   leavePolicy?: string;
 }) {
   const [saving, setSaving] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [docOpen, setDocOpen] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [leaveFileName, setLeaveFileName] = useState("");
+  const [docFileName, setDocFileName] = useState("");
   const totalDays = leaveDays(fromDate, toDate);
 
   async function submitLeave(e: FormEvent<HTMLFormElement>) {
@@ -81,6 +86,8 @@ export function NurseExtras({
     form.reset();
     setFromDate("");
     setToDate("");
+    setLeaveFileName("");
+    setLeaveOpen(false);
     reloadAfterSave();
   }
 
@@ -119,23 +126,46 @@ export function NurseExtras({
     }
     toast.success("Document uploaded successfully");
     e.currentTarget.reset();
+    setDocFileName("");
+    setDocOpen(false);
     reloadAfterSave();
+  }
+
+  function pickQuickDates(offsetDays: number, spanDays: number) {
+    const start = new Date();
+    start.setDate(start.getDate() + offsetDays);
+    const end = new Date(start);
+    end.setDate(end.getDate() + spanDays - 1);
+    setFromDate(start.toISOString().slice(0, 10));
+    setToDate(end.toISOString().slice(0, 10));
   }
 
   return (
     <div className="grid gap-2 lg:grid-cols-2">
-      <Panel
-        title="Leave request"
-        subtitle="Submit dates for admin approval."
-        action={<CalendarDays className="h-5 w-5 text-primary" />}
+      <Drawer
+        open={leaveOpen}
+        onClose={() => setLeaveOpen(false)}
+        title="Apply for leave"
+        description="Admin gets an instant popup notification to approve."
       >
-        {leavePolicy ? (
-          <details className="mb-2 rounded-[var(--radius-lg)] bg-paper-2 px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-semibold text-heading">Leave policy</summary>
-            <p className="mt-1.5 whitespace-pre-wrap text-muted">{leavePolicy}</p>
-          </details>
-        ) : null}
-        <form onSubmit={submitLeave} className="space-y-1.5">
+        <form onSubmit={submitLeave} className="space-y-2.5">
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+            {[
+              { label: "Today", off: 0, span: 1 },
+              { label: "Tomorrow", off: 1, span: 1 },
+              { label: "2 Days", off: 1, span: 2 },
+              { label: "3 Days", off: 1, span: 3 },
+            ].map((q) => (
+              <button
+                key={q.label}
+                type="button"
+                onClick={() => pickQuickDates(q.off, q.span)}
+                className="shrink-0 rounded-full border border-[var(--line)] bg-surface px-2.5 py-1 text-xs font-semibold text-heading hover:border-primary/40"
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
           <label className="block text-sm font-medium text-heading">
             Leave type
             <select name="leaveType" className="field mt-1.5" defaultValue="casual" required>
@@ -171,7 +201,7 @@ export function NurseExtras({
               />
             </label>
           </div>
-          <p className="text-sm text-muted" aria-live="polite">
+          <p className="text-xs text-muted" aria-live="polite">
             Total days:{" "}
             <strong className="text-heading">{fromDate && toDate ? (totalDays || "Invalid dates") : "—"}</strong>
           </p>
@@ -186,18 +216,153 @@ export function NurseExtras({
               required
             />
           </label>
-          <label className="block text-sm font-medium text-heading">
-            Supporting document (optional)
-            <input name="document" type="file" accept="image/*,application/pdf" className="field mt-1.5" />
-          </label>
-          <Button type="submit" loading={saving} disabled={saving}>
-            Submit leave
-          </Button>
+          <div className="block text-sm font-medium text-heading">
+            <span>Supporting document (optional)</span>
+            <label className="mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-[var(--line-strong)] bg-paper-2/50 px-3 py-2.5 transition hover:border-primary/50 hover:bg-[var(--primary-soft)]/30">
+              <span
+                className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
+                  leaveFileName
+                    ? "bg-[var(--success-soft)] text-success"
+                    : "bg-[var(--primary-soft)] text-primary"
+                }`}
+              >
+                {leaveFileName ? <CheckCircle2 className="h-4 w-4" /> : <Upload className="h-4 w-4" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-semibold text-heading">
+                  {leaveFileName || "Tap to attach medical / supporting proof"}
+                </span>
+                <span className="block text-[11px] text-muted">
+                  {leaveFileName ? "Tap to change file" : "Photo or PDF · optional"}
+                </span>
+              </span>
+              <span className="shrink-0 rounded-full border border-[var(--line)] bg-surface px-2.5 py-1 text-[11px] font-semibold text-primary">
+                {leaveFileName ? "Change" : "Browse"}
+              </span>
+              <input
+                name="document"
+                type="file"
+                accept="image/*,application/pdf"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  setLeaveFileName(f ? `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)` : "");
+                }}
+              />
+            </label>
+          </div>
+          <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t border-[var(--line)] bg-surface/95 px-4 py-3 backdrop-blur-sm sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+            <Button type="button" variant="outline" onClick={() => setLeaveOpen(false)} className="h-11 flex-1 sm:h-auto sm:flex-none">
+              Cancel
+            </Button>
+            <Button type="submit" loading={saving} disabled={saving} className="h-11 flex-[2] sm:h-auto sm:flex-none">
+              Submit leave
+            </Button>
+          </div>
         </form>
+      </Drawer>
 
-        <div className="mt-2 space-y-2 border-t border-[var(--line)] pt-3">
+      <Drawer
+        open={docOpen}
+        onClose={() => setDocOpen(false)}
+        title="Upload document"
+        description="ID, nursing certificate, or vaccine proof."
+      >
+        <form onSubmit={submitDoc} className="space-y-2.5">
+          <label className="block text-sm font-medium text-heading">
+            Title
+            <input
+              name="title"
+              className="field mt-1.5"
+              placeholder="Aadhaar / Nursing certificate"
+              required
+            />
+          </label>
+          <label className="block text-sm font-medium text-heading">
+            Type
+            <select name="kind" className="field mt-1.5" defaultValue="id">
+              <option value="id">ID</option>
+              <option value="certificate">Certificate</option>
+              <option value="vaccine">Vaccine</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label className="block text-sm font-medium text-heading">
+            Expiry (optional)
+            <input name="expiryDate" type="date" className="field mt-1.5" />
+          </label>
+          <div className="block text-sm font-medium text-heading">
+            <span>File *</span>
+            <label className="mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-[var(--line-strong)] bg-paper-2/50 px-3 py-2.5 transition hover:border-primary/50 hover:bg-[var(--primary-soft)]/30">
+              <span
+                className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
+                  docFileName
+                    ? "bg-[var(--success-soft)] text-success"
+                    : "bg-[var(--primary-soft)] text-primary"
+                }`}
+              >
+                {docFileName ? <CheckCircle2 className="h-4 w-4" /> : <Upload className="h-4 w-4" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-semibold text-heading">
+                  {docFileName || "Tap to choose ID, certificate or PDF"}
+                </span>
+                <span className="block text-[11px] text-muted">
+                  {docFileName ? "Tap to change file" : "JPG, PNG or PDF"}
+                </span>
+              </span>
+              <span className="shrink-0 rounded-full border border-[var(--line)] bg-surface px-2.5 py-1 text-[11px] font-semibold text-primary">
+                {docFileName ? "Change" : "Browse"}
+              </span>
+              <input
+                name="file"
+                type="file"
+                accept="image/*,application/pdf"
+                className="sr-only"
+                required
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  setDocFileName(f ? `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)` : "");
+                }}
+              />
+            </label>
+          </div>
+          <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t border-[var(--line)] bg-surface/95 px-4 py-3 backdrop-blur-sm sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+            <Button type="button" variant="outline" onClick={() => setDocOpen(false)} className="h-11 flex-1 sm:h-auto sm:flex-none">
+              Cancel
+            </Button>
+            <Button type="submit" loading={saving} disabled={saving} className="h-11 flex-[2] sm:h-auto sm:flex-none">
+              Upload document
+            </Button>
+          </div>
+        </form>
+      </Drawer>
+
+      <Panel
+        title="Leave requests"
+        subtitle={`${leaves.length} total · instant admin alert`}
+        action={
+          <Button type="button" size="sm" onClick={() => setLeaveOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> Apply leave
+          </Button>
+        }
+      >
+        {leavePolicy ? (
+          <details className="mb-2 rounded-[var(--radius-lg)] bg-paper-2 px-3 py-2 text-xs">
+            <summary className="cursor-pointer font-semibold text-heading">Leave policy</summary>
+            <p className="mt-1.5 whitespace-pre-wrap text-muted">{leavePolicy}</p>
+          </details>
+        ) : null}
+
+        <div className="space-y-2">
           {leaves.length === 0 ? (
-            <EmptyState title="No leave requests" description="Submit dates above for admin approval." />
+            <EmptyState
+              icon={<CalendarDays className="h-5 w-5" />}
+              title="No leave requests"
+              description="Tap Apply leave to submit dates for admin approval."
+              actionLabel="Apply leave"
+              onAction={() => setLeaveOpen(true)}
+            />
           ) : (
             leaves.map((l) => (
               <div
@@ -235,50 +400,22 @@ export function NurseExtras({
 
       <Panel
         title="Documents"
-        subtitle="Upload ID, certificates, and vaccine proofs."
-        action={<FileUp className="h-5 w-5 text-primary" />}
-      >
-        <form onSubmit={submitDoc} className="space-y-1.5">
-          <label className="block text-sm font-medium text-heading">
-            Title
-            <input
-              name="title"
-              className="field mt-1.5"
-              placeholder="Aadhaar / Nursing certificate"
-              required
-            />
-          </label>
-          <label className="block text-sm font-medium text-heading">
-            Type
-            <select name="kind" className="field mt-1.5" defaultValue="id">
-              <option value="id">ID</option>
-              <option value="certificate">Certificate</option>
-              <option value="vaccine">Vaccine</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-heading">
-            Expiry (optional)
-            <input name="expiryDate" type="date" className="field mt-1.5" />
-          </label>
-          <label className="block text-sm font-medium text-heading">
-            File
-            <input
-              name="file"
-              type="file"
-              accept="image/*,application/pdf"
-              className="field mt-1.5"
-              required
-            />
-          </label>
-          <Button type="submit" loading={saving} disabled={saving}>
-            Upload document
+        subtitle={`${documents.length} uploaded · ID, certificates, vaccines`}
+        action={
+          <Button type="button" size="sm" onClick={() => setDocOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> Upload
           </Button>
-        </form>
-
-        <div className="mt-2 space-y-2 border-t border-[var(--line)] pt-4">
+        }
+      >
+        <div className="space-y-2">
           {documents.length === 0 ? (
-            <EmptyState title="No documents yet" description="Upload your ID or certificates here." />
+            <EmptyState
+              icon={<FileUp className="h-5 w-5" />}
+              title="No documents yet"
+              description="Upload your ID or certificates here."
+              actionLabel="Upload document"
+              onAction={() => setDocOpen(true)}
+            />
           ) : (
             documents.map((d) => (
               <a

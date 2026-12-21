@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { focusOverlay } from "@/components/ui/overlay-focus";
 
 export function Drawer({
@@ -27,21 +28,43 @@ export function Drawer({
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const t = window.setTimeout(() => {
       focusOverlay(dialogRef.current, closeRef.current);
     }, 0);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
+      if (e.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      const root = dialogRef.current;
+      if (e.key !== "Tab" || !root) return;
+      const items = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !root.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !root.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prev;
       window.clearTimeout(t);
       window.removeEventListener("keydown", onKey);
     };
@@ -65,7 +88,9 @@ export function Drawer({
         aria-describedby={description ? descId : undefined}
         className={cn(
           "relative z-10 flex h-[100dvh] w-full flex-col overflow-hidden bg-surface shadow-[var(--shadow-lg)] sm:h-auto sm:max-h-[min(92vh,820px)] sm:rounded-[var(--radius-2xl)] sm:border sm:border-[var(--line)]",
-          wide ? "sm:max-w-2xl" : "sm:max-w-lg",
+          wide
+            ? "rc-drawer-panel rc-drawer-panel-wide sm:max-w-[680px]"
+            : "rc-drawer-panel sm:max-w-[480px]",
         )}
       >
         <header className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5 sm:pt-3">

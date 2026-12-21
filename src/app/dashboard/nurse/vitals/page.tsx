@@ -5,7 +5,6 @@ import { nurseView, patientIdsForUser } from "@/lib/scope";
 import { todayDutyDate } from "@/lib/duty";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { VitalsPanel } from "@/components/care/VitalsPanel";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { StatCard } from "@/components/ui/StatCard";
 
 export default async function NurseVitalsPage() {
@@ -21,7 +20,7 @@ export default async function NurseVitalsPage() {
     .length;
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · Clinical"
         title="Vitals"
@@ -47,7 +46,6 @@ export default async function NurseVitalsPage() {
         />
       </div>
       <VitalsPanel vitals={vitals} patients={patients} canWrite />
-      <NurseMobileDock />
     </div>
   );
 }

@@ -6,7 +6,6 @@ import { buildNurseDesk } from "@/lib/nurse-desk";
 import { nurseView } from "@/lib/scope";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Panel } from "@/components/dashboard/DashboardShell";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { NurseNotesList } from "@/components/dashboard/NurseNotesList";
 import { StatCard } from "@/components/ui/StatCard";
 
@@ -27,7 +26,7 @@ export default async function NurseNotesPage() {
   );
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · Clinical"
         title="Care notes"
@@ -57,7 +56,6 @@ export default async function NurseNotesPage() {
       <Panel title="Note history" subtitle={`${notes.length} entries`}>
         <NurseNotesList notes={notes} />
       </Panel>
-      <NurseMobileDock />
     </div>
   );
 }

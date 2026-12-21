@@ -20,6 +20,7 @@ import { formatDate, formatPhone } from "@/lib/format";
 import { Panel } from "@/components/dashboard/DashboardShell";
 import { NurseStatusPill } from "@/components/dashboard/NurseStatusPill";
 import { NurseAttendancePrompt } from "@/components/dashboard/NurseAttendancePrompt";
+import { AttendancePanel, MarkPresentTrigger } from "@/components/dashboard/AttendancePanel";
 import { StatCard } from "@/components/ui/StatCard";
 import { Badge } from "@/components/ui/Badge";
 import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
@@ -117,14 +118,44 @@ export function NurseOverviewDashboard({
       ? 0
       : Math.round((doneToday / desk.todayDuties.length) * 100);
 
+  const needsPresent = Boolean(desk.currentDuty && !progress?.complete);
+
   return (
     <div className="space-y-2">
       <NurseAttendancePrompt
         staffName={firstName}
         duty={desk.currentDuty ?? null}
         today={desk.today}
-        pendingAttendance={Boolean(desk.currentDuty && !progress?.complete)}
+        pendingAttendance={needsPresent}
       />
+      {desk.todayDuties.length > 0 ? (
+        <AttendancePanel
+          duties={desk.todayDuties}
+          history={desk.history}
+          modalOnly
+        />
+      ) : null}
+      {needsPresent && desk.currentDuty ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-warning/60 bg-[linear-gradient(120deg,rgba(245,158,11,0.14),rgba(239,68,68,0.08))] px-3.5 py-2.5 shadow-sm">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="relative flex h-3 w-3 shrink-0">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning opacity-75" />
+              <span className="relative inline-flex h-3 w-3 rounded-full bg-warning" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wide text-warning">
+                Attendance Pending · Mark Present Now
+              </p>
+              <p className="truncate text-xs font-medium text-heading">
+                {desk.currentDuty.patientName} · {desk.currentDuty.shift} shift — GPS &amp; photo check-in required
+              </p>
+            </div>
+          </div>
+          <MarkPresentTrigger className="btn btn-primary btn-sm shrink-0 shadow-sm">
+            <MapPinned className="h-3.5 w-3.5" /> {nextAction.label} <ArrowRight className="h-3.5 w-3.5" />
+          </MarkPresentTrigger>
+        </div>
+      ) : null}
       {/* Shift command hero */}
       <section className="nurse-hero p-3 md:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -143,15 +174,28 @@ export function NurseOverviewDashboard({
                 {desk.staff.status}
               </Badge>
             ) : null}
-            <Link href={nextAction.href} className="btn btn-primary btn-sm shrink-0">
-              {nextAction.label}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            {needsPresent ? (
+              <MarkPresentTrigger className="btn btn-primary btn-sm shrink-0">
+                {nextAction.label}
+                <ArrowRight className="h-4 w-4" />
+              </MarkPresentTrigger>
+            ) : (
+              <Link href={nextAction.href} className="btn btn-primary btn-sm shrink-0">
+                {nextAction.label}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
           </div>
         </div>
 
         <div className="mt-2.5">
-          <div className="nurse-hero-chip">
+          <div
+            className={cn(
+              "nurse-hero-chip",
+              needsPresent && "ring-2 ring-warning/50",
+              !needsPresent && desk.currentDuty && "ring-1 ring-success/40",
+            )}
+          >
             {!desk.currentDuty ? (
               <div className="py-2">
                 <p className="text-sm font-semibold text-heading">No current duty</p>

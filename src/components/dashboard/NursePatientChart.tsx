@@ -5,9 +5,13 @@ import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  CalendarDays,
   CheckCircle2,
   ClipboardList,
   FileText,
+  HeartPulse,
+  LayoutGrid,
+  MapPin,
   MapPinned,
   NotebookPen,
   Paperclip,
@@ -15,6 +19,7 @@ import {
   Syringe,
   UserRound,
 } from "lucide-react";
+import { joinMeta, patientDisplay, plural } from "@/lib/nurse-worklist";
 import type {
   Booking,
   CareNote,
@@ -90,163 +95,234 @@ export function NursePatientChart({
 }) {
   const [tab, setTab] = useState<Tab>(() => parseTab(initialTab));
   const checkedCount = reports.filter((r) => r.doctorChecked).length;
-  const completeCount = reports.filter((r) => (r.reportType || "daily") === "complete").length;
-  const initials = patient.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || "")
-    .join("");
+  const display = patientDisplay(patient, active);
+  const latestVital = vitals[0];
+  const latestReport = reports[0];
+  const activePlan = plans.find((p) => p.status === "active") || plans[0];
+  const subtitle = joinMeta([
+    active ? `${active.careType} · ${active.shift}` : null,
+    patient.area || active?.area,
+    active ? `Since ${formatDate(active.startDate)}` : null,
+  ]);
+
+  const tabs: { key: Tab; label: string; icon: typeof Activity; count?: number }[] = [
+    { key: "overview", label: "Overview", icon: LayoutGrid },
+    { key: "personal", label: "Details", icon: UserRound },
+    { key: "care", label: "Care plan", icon: ClipboardList, count: plans.length },
+    { key: "vitals", label: "Vitals", icon: HeartPulse, count: vitals.length },
+    { key: "medicines", label: "Medicines", icon: Syringe, count: meds.length },
+    { key: "notes", label: "Care notes", icon: NotebookPen, count: notes.length },
+    { key: "reports", label: "Reports", icon: FileText, count: reports.length },
+    { key: "duties", label: "Duty history", icon: CalendarDays, count: bookings.length },
+  ];
+
+  const stats: { label: string; value: string; hint: string; tab: Tab; icon: typeof Activity }[] = [
+    {
+      label: "Last vitals",
+      value: latestVital?.bp ? `BP ${latestVital.bp}` : latestVital ? "Logged" : "None yet",
+      hint: latestVital ? formatDateTime(latestVital.recordedAt || latestVital.createdAt) : "Record today's vitals",
+      tab: "vitals",
+      icon: HeartPulse,
+    },
+    {
+      label: "Medicines",
+      value: plural(meds.length, "entry", "entries"),
+      hint: meds[0] ? `Last · ${meds[0].medicineName}` : "No doses logged",
+      tab: "medicines",
+      icon: Syringe,
+    },
+    {
+      label: "Care reports",
+      value: plural(reports.length, "report"),
+      hint: latestReport ? `Last · ${formatDate(latestReport.dutyDate)}` : "None submitted",
+      tab: "reports",
+      icon: FileText,
+    },
+    {
+      label: "Doctor review",
+      value: `${checkedCount}/${reports.length}`,
+      hint: reports.length - checkedCount > 0 ? `${reports.length - checkedCount} awaiting` : "All checked",
+      tab: "reports",
+      icon: Stethoscope,
+    },
+  ];
 
   return (
     <div className="space-y-3">
-      <section className="ehr-patient-banner relative p-3 md:p-3.5">
-        <div className="relative z-[1] flex flex-wrap items-start justify-between gap-2.5">
-          <div className="flex min-w-0 items-start gap-3">
+      <section className="ehr-patient-banner relative p-3.5 md:p-4">
+        <div className="relative z-[1] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/15 font-display text-lg font-semibold text-white ring-1 ring-white/25">
-              {initials || <UserRound className="h-6 w-6" />}
+              {display.initials || <UserRound className="h-6 w-6" />}
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/70">
-                Electronic chart · MRN {patient.id}
-              </p>
-              <h1 className="font-display mt-1 text-2xl tracking-[-0.03em] text-white md:text-4xl">
-                {patient.name}
-              </h1>
-              <p className="mt-1 text-sm text-white/80">
-                {[patient.area, active?.shift, active?.startDate].filter(Boolean).join(" · ") ||
-                  "Assigned duty"}
-              </p>
-              {patient.address ? (
-                <p className="mt-1 line-clamp-2 text-sm text-white/70">{patient.address}</p>
-              ) : null}
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/20">
-                  {patient.status || "active"}
-                </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h1 className="font-display truncate text-2xl tracking-[-0.03em] text-white md:text-3xl">
+                  {display.name}
+                </h1>
                 {active ? (
-                  <span className="rounded-full bg-[#DDF5EC] px-2.5 py-1 text-xs font-semibold text-[#066670]">
-                    {active.status} · {active.careType}
+                  <span className="rounded-full bg-[#DDF5EC] px-2 py-0.5 text-[11px] font-semibold text-[#066670]">
+                    {active.status === "active" ? "Active care" : "Assigned"}
                   </span>
                 ) : (
-                  <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/80 ring-1 ring-white/15">
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/80 ring-1 ring-white/15">
                     No active duty
                   </span>
                 )}
-                <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/85 ring-1 ring-white/15">
-                  {reports.length} reports
-                </span>
-                <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/85 ring-1 ring-white/15">
-                  Dr {checkedCount}/{reports.length || 0}
-                </span>
+                {active?.priority === "urgent" ? (
+                  <span className="rounded-full bg-[#fee2e2] px-2 py-0.5 text-[11px] font-semibold text-[#b91c1c]">
+                    Urgent
+                  </span>
+                ) : null}
               </div>
+              <p className="mt-0.5 text-sm text-white/80">
+                {[active?.id, subtitle].filter(Boolean).join(" · ") || "Assigned duty"}
+              </p>
+              {active?.address || patient.address ? (
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-white/65">
+                  <MapPin className="h-3 w-3 shrink-0" aria-hidden />
+                  <span className="line-clamp-1">{active?.address || patient.address}</span>
+                </p>
+              ) : null}
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-full flex-wrap gap-1.5 sm:w-auto">
             <Link
               href="/dashboard/nurse/attendance"
-              className="btn btn-sm border-0 bg-white text-[#066670] hover:bg-[#DDF5EC]"
+              className="btn btn-sm flex-1 justify-center border-0 bg-white text-[#066670] hover:bg-[#DDF5EC] sm:flex-none"
             >
-              <MapPinned className="h-3.5 w-3.5" /> Present
-            </Link>
-            <Link
-              href="/dashboard/nurse/medications"
-              className="btn btn-sm border border-white/25 bg-white/10 text-white hover:bg-white/20"
-            >
-              <Syringe className="h-3.5 w-3.5" /> Meds
+              <MapPinned className="h-3.5 w-3.5" /> Mark attendance
             </Link>
             <Link
               href="/dashboard/nurse/vitals"
-              className="btn btn-sm border border-white/25 bg-white/10 text-white hover:bg-white/20"
+              className="btn btn-sm flex-1 justify-center border border-white/25 bg-white/10 text-white hover:bg-white/20 sm:flex-none"
             >
-              <Activity className="h-3.5 w-3.5" /> Log vitals
+              <Activity className="h-3.5 w-3.5" /> Record vitals
+            </Link>
+            <Link
+              href="/dashboard/nurse/medications"
+              className="btn btn-sm flex-1 justify-center border border-white/25 bg-white/10 text-white hover:bg-white/20 sm:flex-none"
+            >
+              <Syringe className="h-3.5 w-3.5" /> Log medicine
             </Link>
           </div>
         </div>
 
-        <div className="relative z-[1] mt-4 grid gap-2 sm:grid-cols-4">
-          <BannerStat label="Reports" value={String(reports.length)} />
-          <BannerStat label="Complete" value={String(completeCount)} />
-          <BannerStat label="Doctor checked" value={String(checkedCount)} />
-          <BannerStat label="Vitals logged" value={String(vitals.length)} />
+        <div className="relative z-[1] mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {stats.map((s) => {
+            const Icon = s.icon;
+            return (
+              <button
+                key={s.label}
+                type="button"
+                onClick={() => setTab(s.tab)}
+                className="rounded-xl bg-white/10 px-3 py-2 text-left ring-1 ring-white/15 backdrop-blur-[2px] transition hover:bg-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              >
+                <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-white/65">
+                  <Icon className="h-3 w-3" aria-hidden />
+                  {s.label}
+                </p>
+                <p className="mt-0.5 truncate text-base font-bold text-white">{s.value}</p>
+                <p className="truncate text-[11px] text-white/60">{s.hint}</p>
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      <div className="overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)] bg-white shadow-[var(--shadow-xs)]">
-        <div className="ehr-storyboard">
-          {(
-            [
-              ["overview", "Overview"],
-              ["personal", "Personal"],
-              ["care", "Care Plan"],
-              ["vitals", "Vitals"],
-              ["medicines", "Medicines"],
-              ["notes", "Care Notes"],
-              ["reports", "Care Reports"],
-              ["duties", "Duty History"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              data-active={tab === key}
-              onClick={() => setTab(key)}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="rounded-[var(--radius-xl)] border border-[var(--line)] bg-white shadow-[var(--shadow-xs)]">
+        <div
+          role="tablist"
+          aria-label="Patient chart sections"
+          className="ehr-storyboard sticky top-0 z-20 rounded-t-[var(--radius-xl)]"
+        >
+          {tabs.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.key}
+                data-active={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className="inline-flex items-center gap-1.5"
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden />
+                {t.label}
+                {t.count ? (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 text-[10px] font-bold",
+                      tab === t.key ? "bg-[var(--primary-soft)] text-primary" : "bg-paper-2 text-muted",
+                    )}
+                  >
+                    {t.count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
         <div className="p-2.5 md:p-3">
 
       {tab === "overview" ? (
         <div className="grid gap-3 lg:grid-cols-2">
-          <Panel title="Overview" subtitle="Assignment snapshot">
-            {!active ? (
-              <EmptyState title="No active duty" description="No open assignment for you." />
+          <Panel
+            title="Latest vitals"
+            subtitle={
+              latestVital
+                ? formatDateTime(latestVital.recordedAt || latestVital.createdAt)
+                : "Nothing recorded yet"
+            }
+            action={
+              <Link href="/dashboard/nurse/vitals" className="btn btn-outline btn-sm">
+                <Activity className="h-3.5 w-3.5" /> Record
+              </Link>
+            }
+          >
+            {latestVital ? (
+              <VitalTiles v={latestVital} />
             ) : (
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-2">
-                  <Badge tone="success">{active.status}</Badge>
-                  <span className="text-sm font-semibold text-heading">{active.id}</span>
-                </div>
-                <p className="text-sm text-muted">
-                  {active.careType} · {active.shift} · {formatDate(active.startDate)}
-                  {active.endDate ? ` → ${formatDate(active.endDate)}` : ""}
-                </p>
-                <p className="text-sm text-heading">{active.address}</p>
-              </div>
+              <EmptyState title="No vitals yet" description="Record BP, sugar, pulse and SpO₂ for this shift." />
             )}
           </Panel>
-          <Panel title="Duty location" subtitle="What you need on site">
+
+          <Panel
+            title="Today's care plan"
+            subtitle={activePlan ? activePlan.title || "Care plan" : "No plan attached"}
+            action={
+              plans.length ? (
+                <button type="button" onClick={() => setTab("care")} className="btn btn-ghost btn-sm">
+                  View all
+                </button>
+              ) : undefined
+            }
+          >
+            {activePlan?.tasks?.length ? (
+              <ul className="space-y-1.5">
+                {activePlan.tasks.slice(0, 6).map((t) => (
+                  <li
+                    key={t}
+                    className="flex items-center gap-2 rounded-lg bg-paper-2/60 px-2.5 py-1.5 text-sm text-heading"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="No tasks listed" description="The care desk can attach a plan with daily tasks." />
+            )}
+          </Panel>
+
+          <Panel title="Duty instructions" subtitle={active ? `${active.id} · ${active.shift}` : "No active duty"}>
             <dl className="grid gap-2 text-sm">
-              <Field label="Address" value={patient.address || patient.area || active?.address || "—"} />
-              <Field
-                label="Care instructions"
-                value={active?.notes || "No care instructions on this duty."}
-              />
+              <Field label="Address" value={active?.address || patient.address || patient.area || "Not set"} />
+              <Field label="Care instructions" value={active?.notes || "No special instructions for this duty."} />
             </dl>
           </Panel>
-          <Panel title="Care plans" subtitle={`${plans.length} plan(s)`}>
-            {plans.length === 0 ? (
-              <EmptyState title="No care plans" description="Desk can attach plans later." />
-            ) : (
-              <div className="space-y-1.5">
-                {plans.slice(0, 3).map((p) => (
-                  <ListTile key={p.id}>
-                    <ListTileHeader>
-                      <div>
-                        <p className="font-semibold text-heading">{p.title || p.id}</p>
-                        <ListTileMeta>
-                          {p.goals || (p.tasks?.length ? `${p.tasks.length} tasks` : "Care plan")}
-                        </ListTileMeta>
-                      </div>
-                      <Badge tone={p.status === "active" ? "success" : "neutral"}>{p.status}</Badge>
-                    </ListTileHeader>
-                  </ListTile>
-                ))}
-              </div>
-            )}
-          </Panel>
+
           <Panel title="Doctor visit notes" subtitle="From ops desk">
             {doctorNotes.length === 0 ? (
               <EmptyState
@@ -327,17 +403,16 @@ export function NursePatientChart({
           {vitals.length === 0 ? (
             <EmptyState title="No vitals" description="Record from the Vitals page." />
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {vitals.slice(0, 20).map((v) => (
-                <ListTile key={v.id}>
-                  <ListTileMeta>{formatDateTime(v.recordedAt || v.createdAt)}</ListTileMeta>
-                  <p className="mt-1 text-sm text-heading">
-                    BP {v.bp || "—"} · Sugar {v.sugar || "—"} · Pulse {v.pulse || "—"} · Temp{" "}
-                    {v.temp || "—"}
-                    {v.spo2 ? ` · SpO₂ ${v.spo2}` : ""}
+                <div key={v.id} className="rounded-xl border border-[var(--line)] bg-surface p-2.5">
+                  <p className="mb-1.5 text-xs font-semibold text-muted">
+                    {formatDateTime(v.recordedAt || v.createdAt)}
+                    {v.recordedByName ? ` · ${v.recordedByName}` : ""}
                   </p>
-                  {v.notes ? <p className="mt-1 text-xs text-muted">{v.notes}</p> : null}
-                </ListTile>
+                  <VitalTiles v={v} compact />
+                  {v.notes ? <p className="mt-1.5 text-xs text-muted">{v.notes}</p> : null}
+                </div>
               ))}
             </div>
           )}
@@ -721,11 +796,26 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-function BannerStat({ label, value }: { label: string; value: string }) {
+function VitalTiles({ v, compact = false }: { v: VitalRecord; compact?: boolean }) {
+  const items = [
+    { label: "BP", value: v.bp, unit: "mmHg" },
+    { label: "Pulse", value: v.pulse, unit: "bpm" },
+    { label: "Sugar", value: v.sugar, unit: "mg/dL" },
+    { label: "Temp", value: v.temp, unit: "°F" },
+    { label: "SpO₂", value: v.spo2, unit: "%" },
+  ].filter((i) => i.value);
+  if (items.length === 0) return <p className="text-sm text-muted">No readings in this entry.</p>;
   return (
-    <div className="rounded-xl bg-white/10 px-3 py-2.5 ring-1 ring-white/15 backdrop-blur-[2px]">
-      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-white/65">{label}</p>
-      <p className="font-display mt-0.5 text-xl font-semibold text-white">{value}</p>
+    <div className={cn("grid gap-1.5", compact ? "grid-cols-3 sm:grid-cols-5" : "grid-cols-2 sm:grid-cols-3")}>
+      {items.map((i) => (
+        <div key={i.label} className="rounded-lg bg-paper-2/70 px-2.5 py-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{i.label}</p>
+          <p className={cn("font-bold tabular-nums text-heading", compact ? "text-sm" : "text-lg")}>
+            {i.value}
+            <span className="ml-0.5 text-[10px] font-medium text-muted">{i.unit}</span>
+          </p>
+        </div>
+      ))}
     </div>
   );
 }

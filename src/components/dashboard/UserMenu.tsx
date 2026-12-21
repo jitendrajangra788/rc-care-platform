@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useScrollLock } from "@/lib/scroll-lock";
 import Link from "next/link";
 import { ChevronDown, Globe, LogOut, Settings, UserRound } from "lucide-react";
 import type { SessionUser } from "@/lib/types";
@@ -18,6 +19,7 @@ export function UserMenu({
   onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const { locale, toggle, t } = useLocale();
 
   return (

@@ -3,8 +3,6 @@ import { readDb } from "@/lib/db";
 import { buildNurseDesk, nursePatients } from "@/lib/nurse-desk";
 import { nurseView } from "@/lib/scope";
 import { NurseOverviewDashboard } from "@/components/dashboard/NurseOverviewDashboard";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
-
 export default async function NurseOverviewPage() {
   await requireRole("nurse");
   const user = await getSession();
@@ -23,13 +21,12 @@ export default async function NurseOverviewPage() {
     .slice(0, 6);
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <NurseOverviewDashboard
         desk={desk}
         patientCount={patients.length}
         notifications={notifications}
       />
-      <NurseMobileDock />
     </div>
   );
 }

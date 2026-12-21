@@ -1,72 +1,75 @@
 import { getSession } from "@/lib/auth";
 import { readDb } from "@/lib/db";
-import { Panel } from "@/components/dashboard/DashboardShell";
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { Badge } from "@/components/ui/Badge";
-import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
+import { FamilyUpdatesList, type FamilyTimelineItem } from "@/components/dashboard/FamilyUpdatesList";
 
 export default async function FamilyUpdatesPage() {
   const user = await getSession();
   const db = await readDb();
   const bookings = db.bookings.filter((b) => b.familyUserId === user?.id);
   const bookingIds = new Set(bookings.map((b) => b.id));
-  const notes = db.careNotes.filter((n) => bookingIds.has(n.bookingId));
+  const patientIds = new Set<string>([
+    ...bookings.map((b) => b.patientId).filter((id): id is string => Boolean(id)),
+    ...(db.patients || [])
+      .filter((p) => user && p.familyUserIds.includes(user.id))
+      .map((p) => p.id),
+  ]);
+
+  const patientNameFor = (bookingId?: string, patientId?: string) =>
+    bookings.find((b) => b.id === bookingId)?.patientName ||
+    (db.patients || []).find((p) => p.id === patientId)?.name ||
+    bookingId ||
+    "Patient";
+
+  const noteItems: FamilyTimelineItem[] = db.careNotes
+    .filter((n) => bookingIds.has(n.bookingId))
+    .map((n) => ({
+      kind: "note",
+      id: `note-${n.id}`,
+      createdAt: n.createdAt,
+      patientName: patientNameFor(n.bookingId),
+      nurseName: db.staff.find((s) => s.id === n.nurseId || s.userId === n.nurseId)?.name,
+      vitals: n.vitals,
+      notes: n.notes,
+    }));
+
+  const reportItems: FamilyTimelineItem[] = (db.careReports || [])
+    .filter((r) => (r.bookingId && bookingIds.has(r.bookingId)) || patientIds.has(r.patientId))
+    .map((r) => {
+      const attachments =
+        r.attachments && r.attachments.length > 0
+          ? r.attachments
+          : r.attachmentUrl
+            ? [{ url: r.attachmentUrl, name: r.attachmentName || "Report attachment" }]
+            : [];
+      return {
+        kind: "report",
+        id: `report-${r.id}`,
+        createdAt: r.createdAt,
+        patientName: patientNameFor(r.bookingId, r.patientId),
+        nurseName: r.createdByName,
+        reportType: r.reportType || "daily",
+        summary: r.summary,
+        vitalsNote: r.vitalsNote,
+        medsNote: r.medsNote,
+        conditionNote: r.conditionNote,
+        tasksDone: r.tasksDone,
+        familyUpdate: r.familyUpdate,
+        doctorChecked: r.doctorChecked,
+        doctorName: r.doctorCheckedByName || r.doctorName,
+        doctorRemarks: r.doctorRemarks,
+        attachments,
+      };
+    });
 
   return (
     <div className="dash-stack">
       <PageHeader
         eyebrow="Family updates"
         title="Daily updates"
-        subtitle="Vitals and notes shared by the nurse after each shift."
+        subtitle="Vitals, shift notes, care reports, and attached PDFs shared by the nurse."
       />
-      <Panel title="Care notes" subtitle={`${notes.length} updates`}>
-        {notes.length === 0 ? (
-          <EmptyState
-            title="No care notes yet"
-            description="Updates appear here after the nurse logs vitals from a shift."
-          />
-        ) : (
-          <div className="space-y-1.5">
-            {notes.map((n) => {
-              const booking = bookings.find((b) => b.id === n.bookingId);
-              return (
-                <ListTile key={n.id} className="animate-dash-in">
-                  <ListTileHeader>
-                    <div>
-                      <p className="font-name text-lg text-heading">
-                        {booking?.patientName || n.bookingId}
-                      </p>
-                      <ListTileMeta>
-                        {new Date(n.createdAt).toLocaleString("en-IN")}
-                      </ListTileMeta>
-                    </div>
-                    <Badge tone="primary">Nurse update</Badge>
-                  </ListTileHeader>
-                  <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <Vital label="BP" value={n.vitals.bp || "—"} />
-                    <Vital label="Sugar" value={n.vitals.sugar || "—"} />
-                    <Vital label="Pulse" value={n.vitals.pulse || "—"} />
-                    <Vital label="Temp" value={n.vitals.temp || "—"} />
-                  </div>
-                  <p className="mt-1.5 text-[15px] leading-relaxed text-heading">{n.notes}</p>
-                </ListTile>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
-    </div>
-  );
-}
-
-function Vital({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="vital-chip">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-        {label}
-      </span>
-      <span className="text-sm font-semibold text-heading">{value}</span>
+      <FamilyUpdatesList items={[...noteItems, ...reportItems]} />
     </div>
   );
 }

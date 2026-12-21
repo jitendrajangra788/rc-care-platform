@@ -5,7 +5,6 @@ import { readDb } from "@/lib/db";
 import { attendanceForStaff, nurseView, staffForUser } from "@/lib/scope";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Panel } from "@/components/dashboard/DashboardShell";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { NurseHistoryList } from "@/components/dashboard/NurseHistoryList";
 import { StatCard } from "@/components/ui/StatCard";
 
@@ -25,7 +24,7 @@ export default async function NurseAttendanceHistoryPage() {
   const onSite = history.filter((a) => a.withinGeofence).length;
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · Attendance"
         title="Attendance history"
@@ -60,7 +59,6 @@ export default async function NurseAttendanceHistoryPage() {
       <Panel title="History" subtitle={`${history.length} marks`}>
         <NurseHistoryList history={history} />
       </Panel>
-      <NurseMobileDock />
     </div>
   );
 }

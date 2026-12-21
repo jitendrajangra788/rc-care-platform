@@ -6,7 +6,6 @@ import { formatINR } from "@/lib/utils";
 import { computeStaffPerformance } from "@/lib/performance";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { NurseExtras } from "@/components/dashboard/NurseExtras";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { StatCard } from "@/components/ui/StatCard";
 
 export default async function NurseHrPage() {
@@ -20,7 +19,7 @@ export default async function NurseHrPage() {
   const perf = staff ? computeStaffPerformance(db, staff.id) : null;
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · HR"
         title="Leave & documents"
@@ -47,7 +46,6 @@ export default async function NurseHrPage() {
         />
       </div>
       <NurseExtras leaves={leaves} documents={documents} leavePolicy={db.settings?.leavePolicy} />
-      <NurseMobileDock />
     </div>
   );
 }

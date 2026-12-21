@@ -236,6 +236,7 @@ export type CareReport = {
   familyUpdate?: string;
   attachmentUrl?: string;
   attachmentName?: string;
+  attachments?: { url: string; name: string }[];
   /** Doctor review / check on the report */
   doctorChecked?: boolean;
   doctorName?: string;

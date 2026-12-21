@@ -5,7 +5,6 @@ import { buildNurseDesk } from "@/lib/nurse-desk";
 import { nurseView } from "@/lib/scope";
 import { formatINR } from "@/lib/utils";
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { NurseSalaryLists } from "@/components/dashboard/NurseSalaryLists";
 import { StatCard } from "@/components/ui/StatCard";
 
@@ -31,7 +30,7 @@ export default async function NurseSalaryPage() {
   const referralPending = referrals.filter((r) => r.status === "pending").length;
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · Payroll"
         title="My salary"
@@ -69,7 +68,6 @@ export default async function NurseSalaryPage() {
       </div>
 
       <NurseSalaryLists monthly={monthly} payouts={payouts} referrals={referrals} />
-      <NurseMobileDock />
     </div>
   );
 }

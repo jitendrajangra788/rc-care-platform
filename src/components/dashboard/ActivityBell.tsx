@@ -58,11 +58,13 @@ export function ActivityBell({ historyHref }: { historyHref?: string }) {
   const [items, setItems] = useState<BellItem[]>([]);
   const [unread, setUnread] = useState(0);
   const [sos, setSos] = useState<BellItem | null>(null);
+  const [leaveAlert, setLeaveAlert] = useState<BellItem | null>(null);
   const loading = useRef(false);
   const openRef = useRef(false);
   const primed = useRef(false);
   const seen = useRef<Set<string>>(new Set());
   const dismissedSos = useRef<Set<string>>(new Set());
+  const dismissedLeave = useRef<Set<string>>(new Set());
 
   const load = useCallback(async (full = false) => {
     if (loading.current) return;
@@ -116,6 +118,12 @@ export function ActivityBell({ historyHref }: { historyHref?: string }) {
           notifyEvent(top.event, { dedupeKey: top.id });
           toast.info(top.title, top.detail);
         }
+        const newLeave = fresh.find(
+          (f) =>
+            f.title.toLowerCase().includes("leave request") &&
+            !dismissedLeave.current.has(f.id),
+        );
+        if (newLeave) setLeaveAlert(newLeave);
         const el = document.activeElement as HTMLElement | null;
         const typing =
           el &&
@@ -228,6 +236,65 @@ export function ActivityBell({ historyHref }: { historyHref?: string }) {
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+      ) : null}
+
+      {leaveAlert ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-[color-mix(in_srgb,var(--heading)_50%,transparent)] p-3 backdrop-blur-[2px] sm:items-center"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-[var(--line)] bg-surface shadow-[var(--shadow-lg)]">
+            <div className="flex items-start justify-between gap-2 bg-[linear-gradient(120deg,#087F8C_0%,#10263b_100%)] px-4 py-3 text-white">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+                  New Leave Request
+                </p>
+                <h3 className="mt-0.5 text-base font-bold">{leaveAlert.title}</h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => {
+                  dismissedLeave.current.add(leaveAlert.id);
+                  setLeaveAlert(null);
+                }}
+                className="rounded-full bg-white/15 p-1 text-white hover:bg-white/25"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-4">
+              {leaveAlert.detail ? (
+                <p className="rounded-xl bg-paper-2 px-3 py-2 text-sm font-semibold text-heading">
+                  Dates: {leaveAlert.detail}
+                </p>
+              ) : null}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissedLeave.current.add(leaveAlert.id);
+                    setLeaveAlert(null);
+                  }}
+                  className="btn btn-outline btn-sm flex-1 justify-center"
+                >
+                  Later
+                </button>
+                <Link
+                  href={leaveAlert.href || "/dashboard/admin/leave"}
+                  onClick={() => {
+                    dismissedLeave.current.add(leaveAlert.id);
+                    setLeaveAlert(null);
+                  }}
+                  className="btn btn-primary btn-sm flex-[2] justify-center"
+                >
+                  Review &amp; Approve
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
       ) : null}
 

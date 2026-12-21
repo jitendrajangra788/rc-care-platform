@@ -3,7 +3,6 @@ import { readDb } from "@/lib/db";
 import { nurseView, staffForUser } from "@/lib/scope";
 import { ProfileEditor } from "@/components/dashboard/ProfileEditor";
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { NotificationsPanel } from "@/components/dashboard/NotificationsPanel";
 import { NotificationPrefsPanel } from "@/components/dashboard/NotificationPrefsPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -25,7 +24,7 @@ export default async function NurseProfilePage() {
 
   if (!staff) {
     return (
-      <div className="dash-stack pb-20 md:pb-0">
+      <div className="dash-stack">
         <PageHeader
           eyebrow="Nurse ops · Account"
           title="My profile"
@@ -36,13 +35,12 @@ export default async function NurseProfilePage() {
           description="Ask admin to create or link your staff record to this login."
         />
         {alerts}
-        <NurseMobileDock />
       </div>
     );
   }
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · Account"
         title="My profile"
@@ -50,7 +48,6 @@ export default async function NurseProfilePage() {
       />
       <ProfileEditor name={user.name} email={user.email} staff={staff} />
       {alerts}
-      <NurseMobileDock />
     </div>
   );
 }

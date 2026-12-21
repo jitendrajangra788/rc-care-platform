@@ -7,7 +7,6 @@ import { nurseView } from "@/lib/scope";
 import { formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { NurseDutiesBoard } from "@/components/dashboard/NurseDutiesBoard";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { StatCard } from "@/components/ui/StatCard";
 import { ClipboardList, CalendarDays, Activity } from "lucide-react";
 
@@ -19,7 +18,7 @@ export default async function NurseDutiesPage() {
   const desk = buildNurseDesk(db, user);
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow={`Nurse ops · ${formatDate(desk.today)}`}
         title="My duties"
@@ -58,7 +57,6 @@ export default async function NurseDutiesPage() {
         medSchedules={desk.medSchedules}
       />
 
-      <NurseMobileDock />
     </div>
   );
 }

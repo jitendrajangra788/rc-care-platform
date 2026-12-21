@@ -47,7 +47,44 @@ export function RolesPermissionsMatrix() {
           description="Role access rules will appear here when configured."
         />
       ) : (
-        <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)]">
+        <>
+        <div className="space-y-2 md:hidden">
+          {ROLES.map((role, i) => {
+            const list = permissions.filter((p) => granted.get(role)?.has(p));
+            return (
+              <details
+                key={role}
+                open={i === 0}
+                className="group rounded-[var(--radius-lg)] border border-[var(--line)] bg-surface"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-3">
+                  <span className="font-semibold text-heading">{roleLabel(role)}</span>
+                  <span className="flex items-center gap-2 text-xs text-muted">
+                    {list.length} of {permissions.length}
+                    <span className="transition group-open:rotate-180" aria-hidden>
+                      ▾
+                    </span>
+                  </span>
+                </summary>
+                <div className="flex flex-wrap gap-1.5 border-t border-[var(--line)] px-3 py-2.5">
+                  {list.length === 0 ? (
+                    <span className="text-xs text-muted">No staff permissions</span>
+                  ) : (
+                    list.map((p) => (
+                      <span
+                        key={p}
+                        className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 font-mono text-[11px] text-success"
+                      >
+                        {permissionLabel(p)}
+                      </span>
+                    ))
+                  )}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+        <div className="hidden overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)] md:block">
           <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--line)] bg-paper-2">
@@ -91,6 +128,7 @@ export function RolesPermissionsMatrix() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </Panel>
   );

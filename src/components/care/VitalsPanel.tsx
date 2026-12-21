@@ -3,7 +3,7 @@ import { reloadAfterSave } from "@/lib/client-refresh";
 
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
-import { HeartPulse, Users } from "lucide-react";
+import { HeartPulse, Plus, Sparkles, Users } from "lucide-react";
 import {
   CartesianGrid,
   Legend,
@@ -19,6 +19,7 @@ import { colors } from "@/lib/design-tokens";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { FormField, Input, Select } from "@/components/ui/Input";
@@ -91,6 +92,18 @@ const VITAL_FIELDS: { key: VitalKey; label: string; placeholder: string; unit: s
   { key: "spo2", label: "SpO2", placeholder: "98", unit: "%" },
 ];
 
+function formatBpInput(raw: string, prev: string) {
+  const clean = raw.replace(/[^\d/]/g, "");
+  if (clean.includes("/")) {
+    const [a, b = ""] = clean.split("/");
+    return `${a.slice(0, 3)}/${b.slice(0, 3)}`;
+  }
+  const digits = clean.slice(0, 6);
+  if (digits.length > 3) return `${digits.slice(0, 3)}/${digits.slice(3)}`;
+  if (digits.length === 3 && clean.length > prev.length) return `${digits}/`;
+  return digits;
+}
+
 export function VitalsPanel({
   vitals,
   patients,
@@ -101,6 +114,7 @@ export function VitalsPanel({
   canWrite?: boolean;
 }) {
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
     patientId: patients[0]?.id || "",
@@ -175,6 +189,7 @@ export function VitalsPanel({
       spo2: "",
       notes: "",
     }));
+    setOpen(false);
     reloadAfterSave();
   }
 
@@ -190,7 +205,13 @@ export function VitalsPanel({
       ) : null}
 
       {canWrite ? (
-        <Panel title="Record vitals" subtitle="Capture BP, sugar, pulse, temperature, and SpO2.">
+        <Drawer
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Record vitals"
+          description="BP auto-adds / after 3 digits · abnormal values flag automatically."
+          wide
+        >
           {patients.length === 0 ? (
             <EmptyState
               icon={<Users className="h-5 w-5" />}
@@ -198,19 +219,37 @@ export function VitalsPanel({
               description="Add or assign a patient before recording vitals."
             />
           ) : (
-            <form onSubmit={onSubmit} className="grid gap-2 sm:grid-cols-3">
-              <FormField label="Patient *" className="sm:col-span-3">
-                <Select
-                  value={form.patientId}
-                  onChange={(e) => setForm({ ...form, patientId: e.target.value })}
+            <form onSubmit={onSubmit} className="grid gap-2.5 sm:grid-cols-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
+                <FormField label="Patient *" className="min-w-[200px] flex-1">
+                  <Select
+                    value={form.patientId}
+                    onChange={(e) => setForm({ ...form, patientId: e.target.value })}
+                  >
+                    {patients.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      bp: "120/80",
+                      sugar: "110",
+                      pulse: "78",
+                      temp: "98.6",
+                      spo2: "98",
+                    })
+                  }
+                  className="btn btn-outline btn-sm self-end"
                 >
-                  {patients.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
+                  <Sparkles className="h-3.5 w-3.5" /> Normal preset
+                </button>
+              </div>
               {lastForPatient ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper-2 px-2.5 py-1.5 text-xs sm:col-span-3">
                   <span className="text-muted">
@@ -251,10 +290,18 @@ export function VitalsPanel({
                   return (
                     <FormField key={f.key} label={`${f.label} (${f.unit})`}>
                       <Input
-                        inputMode={f.key === "bp" ? "text" : "decimal"}
+                        inputMode={f.key === "bp" ? "numeric" : "decimal"}
                         placeholder={f.placeholder}
                         value={form[f.key]}
-                        onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            [f.key]:
+                              f.key === "bp"
+                                ? formatBpInput(e.target.value, form.bp)
+                                : e.target.value,
+                          })
+                        }
                       />
                       {flag ? (
                         <span
@@ -280,14 +327,27 @@ export function VitalsPanel({
                   flagged in notes automatically.
                 </p>
               ) : null}
-              <div className="sm:col-span-3">
-                <Button type="submit" loading={saving} disabled={saving} className="w-full sm:w-auto">
-                  Record vitals
+              <div className="sticky bottom-0 -mx-4 flex items-center justify-end gap-2 border-t border-[var(--line)] bg-surface/95 px-4 py-3 backdrop-blur-sm sm:static sm:mx-0 sm:border-t sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-3 sm:col-span-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setOpen(false)}
+                  className="h-11 flex-1 sm:h-auto sm:flex-none"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  loading={saving}
+                  disabled={saving}
+                  className="h-11 flex-[2] sm:h-auto sm:flex-none"
+                >
+                  Save vitals
                 </Button>
               </div>
             </form>
           )}
-        </Panel>
+        </Drawer>
       ) : null}
 
       {vitals.length > 0 && chartData.length > 0 ? (
@@ -361,7 +421,17 @@ export function VitalsPanel({
         </Panel>
       ) : null}
 
-      <Panel title="Vitals timeline" subtitle={`${vitals.length} entries`}>
+      <Panel
+        title="Vitals timeline"
+        subtitle={`${vitals.length} entries`}
+        action={
+          canWrite ? (
+            <Button type="button" size="sm" onClick={() => setOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> Record vitals
+            </Button>
+          ) : undefined
+        }
+      >
         {vitals.length === 0 ? (
           <EmptyState
             icon={<HeartPulse className="h-5 w-5" />}

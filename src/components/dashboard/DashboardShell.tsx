@@ -28,9 +28,11 @@ import {
   MapPinned,
   Menu,
   MessageSquareWarning,
+  MoreHorizontal,
   PlusCircle,
   Radio,
   Receipt,
+  Search,
   Settings,
   Siren,
   Stethoscope,
@@ -43,11 +45,13 @@ import {
 import { isStaffOpsRole, normalizeRole } from "@/lib/permissions";
 import { SectionNavProvider } from "@/components/dashboard/DeskUi";
 import { cn } from "@/lib/utils";
+import { useScrollLock } from "@/lib/scroll-lock";
 import {
   flattenNav,
   groupHasActive,
   isNavActive,
   isNavGroup,
+  mobileTabsFor,
   navForUser,
   type NavIcon,
   type NavItem,
@@ -164,6 +168,7 @@ function DashboardShellInner({
   const { t, locale, toggle } = useLocale();
   const [open, setOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  useScrollLock(open || cmdOpen);
   const [headerQuery, setHeaderQuery] = useState("");
   const [cmdQuery, setCmdQuery] = useState("");
   const mounted = useSyncExternalStore(
@@ -180,6 +185,12 @@ function DashboardShellInner({
     [user.id, user.role],
   );
   const flatLinks = useMemo(() => flattenNav(links), [links]);
+  const mobileTabs = useMemo(
+    () => mobileTabsFor(user),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user.id, user.role],
+  );
+  const tabActive = mobileTabs.some((tab) => isNavActive(pathname, tab.href, tab.match));
 
   useEffect(() => {
     const id = window.setTimeout(() => setCollapsed(readCollapsed()), 0);
@@ -544,7 +555,7 @@ function DashboardShellInner({
                 <span className="font-display text-base font-semibold text-heading md:hidden">Roshan Care</span>
               </div>
 
-              <div className="order-last w-full min-w-0 md:order-none md:w-auto md:flex-1">
+              <div className="hidden min-w-0 md:block md:w-auto md:flex-1">
                 <RecordSearchBar
                   className="md:max-w-xl"
                   value={headerQuery}
@@ -559,6 +570,17 @@ function DashboardShellInner({
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCmdQuery("");
+                    setCmdOpen(true);
+                  }}
+                  className="grid h-10 w-10 place-items-center rounded-full bg-paper-2 text-heading transition active:scale-95 md:hidden"
+                  aria-label="Search"
+                >
+                  <Search className="h-[18px] w-[18px]" />
+                </button>
                 <button
                   type="button"
                   onClick={toggle}
@@ -589,7 +611,7 @@ function DashboardShellInner({
               </div>
             </div>
 
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <div className="hidden min-w-0 flex-wrap items-center justify-between gap-2 md:flex">
               <div className="min-w-0 flex-1 overflow-hidden">
                 <Breadcrumbs links={links} />
               </div>
@@ -601,12 +623,80 @@ function DashboardShellInner({
           </div>
         </header>
 
-        <main className="min-w-0 px-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-3 md:px-3.5 md:pb-4 md:pt-2">
+        <main className="min-w-0 max-w-full overflow-x-clip px-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-2 sm:px-3 md:px-3.5 md:pt-2 lg:pb-4">
           <div className="mx-auto w-full min-w-0 max-w-[1280px] space-y-2 md:space-y-1.5">
             <SectionNavProvider links={links}>{children}</SectionNavProvider>
           </div>
         </main>
       </div>
+
+      {mobileTabs.length > 0 ? (
+        <nav
+          aria-label="Main"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line)] bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-xl lg:hidden"
+        >
+          <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${mobileTabs.length + 1}, minmax(0, 1fr))` }}>
+            {mobileTabs.map((tab) => {
+              const Icon = icons[tab.icon] || LayoutDashboard;
+              const active = isNavActive(pathname, tab.href, tab.match);
+              const primary = tab.href === "/dashboard/nurse/attendance";
+              return (
+                <li key={tab.href}>
+                  <Link
+                    href={tab.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition active:scale-95",
+                      active ? "text-primary" : "text-muted",
+                    )}
+                  >
+                    {active ? (
+                      <span className="absolute inset-x-5 top-0 h-[3px] rounded-b-full bg-primary" aria-hidden />
+                    ) : null}
+                    <span
+                      className={cn(
+                        "grid h-8 w-12 place-items-center rounded-full transition",
+                        primary && !active
+                          ? "bg-primary text-white shadow-[var(--shadow-sm)]"
+                          : active
+                            ? "bg-[var(--primary-soft)]"
+                            : "",
+                      )}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span className="max-w-full truncate px-1">{tab.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+            <li>
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label="More pages"
+                className={cn(
+                  "relative flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold transition active:scale-95",
+                  !tabActive ? "text-primary" : "text-muted",
+                )}
+              >
+                {!tabActive ? (
+                  <span className="absolute inset-x-5 top-0 h-[3px] rounded-b-full bg-primary" aria-hidden />
+                ) : null}
+                <span
+                  className={cn(
+                    "grid h-8 w-12 place-items-center rounded-full transition",
+                    !tabActive ? "bg-[var(--primary-soft)]" : "",
+                  )}
+                >
+                  <MoreHorizontal className="h-5 w-5" />
+                </span>
+                More
+              </button>
+            </li>
+          </ul>
+        </nav>
+      ) : null}
     </div>
   );
 }

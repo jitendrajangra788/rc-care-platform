@@ -21,6 +21,15 @@ const schema = z.object({
   familyUpdate: z.string().max(2000).optional(),
   attachmentName: z.string().max(200).optional(),
   fileDataUrl: z.string().optional(),
+  attachments: z
+    .array(
+      z.object({
+        name: z.string().max(200),
+        fileDataUrl: z.string(),
+      }),
+    )
+    .max(10)
+    .optional(),
 });
 
 export async function GET() {
@@ -40,6 +49,7 @@ export async function GET() {
       ...r,
       attachmentUrl: undefined,
       attachmentName: undefined,
+      attachments: undefined,
     }));
   }
   return NextResponse.json({ careReports, patients });
@@ -66,20 +76,33 @@ export async function POST(req: Request) {
 
   let attachmentUrl: string | undefined;
   let attachmentName: string | undefined;
-  if (parsed.data.fileDataUrl) {
+  const savedAttachments: { url: string; name: string }[] = [];
+  const incomingFiles =
+    parsed.data.attachments && parsed.data.attachments.length > 0
+      ? parsed.data.attachments
+      : parsed.data.fileDataUrl
+        ? [{ name: parsed.data.attachmentName?.trim() || "Care report file", fileDataUrl: parsed.data.fileDataUrl }]
+        : [];
+
+  for (let i = 0; i < incomingFiles.length; i++) {
+    const item = incomingFiles[i];
     try {
-      attachmentUrl = await saveDataUrlImage(
-        parsed.data.fileDataUrl,
+      const url = await saveDataUrlImage(
+        item.fileDataUrl,
         "reports",
-        `cr-${parsed.data.patientId}`,
+        `cr-${parsed.data.patientId}-${i + 1}`,
       );
-      attachmentName = parsed.data.attachmentName?.trim() || "Care report file";
+      savedAttachments.push({ url, name: item.name?.trim() || `Care report file ${i + 1}` });
     } catch {
       return NextResponse.json(
         { error: "Invalid attachment — use image or PDF" },
         { status: 400 },
       );
     }
+  }
+  if (savedAttachments.length > 0) {
+    attachmentUrl = savedAttachments[0].url;
+    attachmentName = savedAttachments[0].name;
   }
 
   const patient = (db.patients || []).find((p) => p.id === parsed.data!.patientId);
@@ -97,6 +120,7 @@ export async function POST(req: Request) {
     familyUpdate: parsed.data.familyUpdate?.trim(),
     attachmentUrl,
     attachmentName,
+    attachments: savedAttachments.length > 0 ? savedAttachments : undefined,
     createdBy: auth.user.id,
     createdByName: auth.user.name,
     createdAt: new Date().toISOString(),

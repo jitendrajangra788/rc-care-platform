@@ -58,7 +58,32 @@ export function CareNoteForm({ bookingId }: { bookingId: string }) {
     >
       <p className="text-sm font-semibold text-heading">Shift vitals & notes</p>
       <div className="grid gap-2 sm:grid-cols-4">
-        <input name="bp" placeholder="BP" className="field" />
+        <input
+          name="bp"
+          inputMode="numeric"
+          placeholder="BP (120/80)"
+          className="field"
+          onInput={(e) => {
+            const el = e.currentTarget;
+            const prev = el.dataset.prev || "";
+            const clean = el.value.replace(/[^\d/]/g, "");
+            let next = clean;
+            if (clean.includes("/")) {
+              const [a, b = ""] = clean.split("/");
+              next = `${a.slice(0, 3)}/${b.slice(0, 3)}`;
+            } else {
+              const digits = clean.slice(0, 6);
+              next =
+                digits.length > 3
+                  ? `${digits.slice(0, 3)}/${digits.slice(3)}`
+                  : digits.length === 3 && clean.length > prev.length
+                    ? `${digits}/`
+                    : digits;
+            }
+            el.value = next;
+            el.dataset.prev = next;
+          }}
+        />
         <input name="sugar" placeholder="Sugar" className="field" />
         <input name="pulse" placeholder="Pulse" className="field" />
         <input name="temp" placeholder="Temp" className="field" />

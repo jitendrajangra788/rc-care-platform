@@ -11,7 +11,6 @@ import { buildNurseDesk } from "@/lib/nurse-desk";
 import { nurseView } from "@/lib/scope";
 import { formatDate } from "@/lib/format";
 import { AttendancePanel } from "@/components/dashboard/AttendancePanel";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { StatCard } from "@/components/ui/StatCard";
 import { Badge } from "@/components/ui/Badge";
 
@@ -41,7 +40,7 @@ export default async function NurseAttendancePage() {
       : "primary";
 
   return (
-    <div className="dash-stack max-w-[1400px] pb-20 md:pb-0">
+    <div className="dash-stack max-w-[1400px]">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="text-label text-primary">Nurse ops · Attendance</p>
@@ -100,7 +99,6 @@ export default async function NurseAttendancePage() {
         salaryPerShift={desk.staff?.salaryPerShift || 700}
         allowPhotoOnlyAttendance={Boolean(db.settings?.allowPhotoOnlyAttendance)}
       />
-      <NurseMobileDock />
     </div>
   );
 }

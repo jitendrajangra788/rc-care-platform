@@ -223,9 +223,9 @@ const familyNav: NavEntry[] = [
     label: "Care",
     icon: "live",
     children: [
-      { href: "/dashboard/family/live", label: "Live Care", icon: "live" },
+      { href: "/dashboard/family/live", label: "Live care", icon: "live" },
       { href: "/dashboard/family/updates", label: "Updates", icon: "updates" },
-      { href: "/dashboard/family/medications", label: "Medicine Chart", icon: "medications" },
+      { href: "/dashboard/family/medications", label: "Medicine chart", icon: "medications" },
     ],
   },
   {
@@ -281,6 +281,52 @@ export function flattenNav(entries: NavEntry[]): NavItem[] {
     else out.push(entry);
   }
   return out;
+}
+
+const MOBILE_TAB_HREFS: Record<"staff" | "nurse" | "family", string[]> = {
+  staff: [
+    "/dashboard/admin",
+    "/dashboard/admin/bookings",
+    "/dashboard/admin/schedule",
+    "/dashboard/admin/attendance",
+    "/dashboard/admin/patients",
+    "/dashboard/admin/billing",
+  ],
+  nurse: [
+    "/dashboard/nurse",
+    "/dashboard/nurse/duties",
+    "/dashboard/nurse/attendance",
+    "/dashboard/nurse/patients",
+  ],
+  family: [
+    "/dashboard/family",
+    "/dashboard/family/live",
+    "/dashboard/family/updates",
+    "/dashboard/family/billing",
+  ],
+};
+
+const MOBILE_TAB_LABELS: Record<string, string> = {
+  "/dashboard/admin": "Home",
+  "/dashboard/nurse": "Home",
+  "/dashboard/family": "Home",
+  "/dashboard/nurse/duties": "Duties",
+  "/dashboard/nurse/attendance": "Present",
+  "/dashboard/nurse/patients": "Patients",
+  "/dashboard/family/live": "Live",
+  "/dashboard/admin/patients": "Patients",
+};
+
+/** Up to 4 primary destinations for the mobile bottom tab bar (rest live under "More"). */
+export function mobileTabsFor(user: SessionUser): NavItem[] {
+  const role = normalizeRole(user.role);
+  const key = isStaffOpsRole(role) ? "staff" : role === "nurse" ? "nurse" : "family";
+  const allowed = flattenNav(navForUser(user));
+  return MOBILE_TAB_HREFS[key]
+    .map((href) => allowed.find((item) => item.href === href))
+    .filter((item): item is NavItem => Boolean(item))
+    .slice(0, 4)
+    .map((item) => ({ ...item, label: MOBILE_TAB_LABELS[item.href] || item.label }));
 }
 
 function underPath(pathname: string, base: string) {

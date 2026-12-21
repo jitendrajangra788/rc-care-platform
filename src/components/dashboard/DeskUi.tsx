@@ -128,8 +128,8 @@ export function RecordFacts({
           key={row.label}
           className="flex items-start justify-between gap-3 border-b border-[var(--line)] pb-2 last:border-0"
         >
-          <dt className="text-muted">{row.label}</dt>
-          <dd className="text-right font-medium text-heading">{row.value}</dd>
+          <dt className="shrink-0 text-muted">{row.label}</dt>
+          <dd className="min-w-0 break-words text-right font-medium text-heading">{row.value}</dd>
         </div>
       ))}
     </dl>

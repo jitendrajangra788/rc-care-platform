@@ -4,7 +4,6 @@ import { getSession, requireRole } from "@/lib/auth";
 import { readDb } from "@/lib/db";
 import { nurseView, patientIdsForUser } from "@/lib/scope";
 import { PageHeader } from "@/components/dashboard/PageHeader";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { NurseReportsHub } from "@/components/dashboard/NurseReportsHub";
 import { StatCard } from "@/components/ui/StatCard";
 
@@ -22,7 +21,7 @@ export default async function NurseReportsPage() {
   const withFile = reports.filter((r) => !!r.attachmentUrl).length;
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · Clinical"
         title="Care reports"
@@ -56,7 +55,6 @@ export default async function NurseReportsPage() {
       </div>
 
       <NurseReportsHub reports={reports} patients={patients} />
-      <NurseMobileDock />
     </div>
   );
 }

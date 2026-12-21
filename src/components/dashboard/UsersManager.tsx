@@ -39,6 +39,9 @@ const emptyForm = (): FormState => ({
   phone: "",
 });
 
+/** Login emails auto-generated from the phone number are internal — never shown as a real email. */
+const isAutoEmail = (email?: string) => Boolean(email?.endsWith("@phone.roshancare.in"));
+
 export function UsersManager({
   users,
   currentUserId,
@@ -84,7 +87,7 @@ export function UsersManager({
     setEditingId(u.id);
     setForm({
       name: u.name,
-      email: u.email,
+      email: isAutoEmail(u.email) ? "" : u.email,
       password: "",
       role: u.role,
       phone: u.phone || "",
@@ -95,8 +98,12 @@ export function UsersManager({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) {
-      toast.error("Missing fields", "Name and email are required");
+    if (!form.name.trim() || form.phone.replace(/\D/g, "").slice(-10).length !== 10) {
+      toast.error("Missing fields", "Name and a 10-digit mobile number are required");
+      return;
+    }
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      toast.error("Invalid email", "Enter a valid email or leave it blank");
       return;
     }
     if (!editingId && form.password.trim().length < 6) {
@@ -146,7 +153,7 @@ export function UsersManager({
       setEditingId(data.user?.id || null);
       setForm({
         name: data.user?.name || form.name,
-        email: data.user?.email || form.email,
+        email: isAutoEmail(data.user?.email) ? "" : data.user?.email || form.email,
         password: "",
         role: (data.user?.role as Role) || form.role,
         phone: data.user?.phone || form.phone,
@@ -194,7 +201,7 @@ export function UsersManager({
         subtitle={
           editingId
             ? "Update profile, role, or set a new password"
-            : "Email + password for /login"
+            : "Mobile number + password for /login · email optional"
         }
         action={
           editingId ? (
@@ -214,16 +221,28 @@ export function UsersManager({
               autoComplete="off"
             />
           </FormField>
-          <FormField label="Login email *" hint="Used on /login">
-            <Input
-              required
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="name@roshancare.in"
-              autoComplete="off"
-            />
-          </FormField>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <FormField label="Mobile number *" hint="Used to login">
+              <Input
+                required
+                type="tel"
+                inputMode="tel"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="+91 …"
+                autoComplete="off"
+              />
+            </FormField>
+            <FormField label="Email (optional)" hint="Login also works with email">
+              <Input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="name@roshancare.in"
+                autoComplete="off"
+              />
+            </FormField>
+          </div>
           <FormField
             label={editingId ? "New password" : "Password *"}
             hint={
@@ -266,14 +285,6 @@ export function UsersManager({
                 ))}
               </Select>
             </FormField>
-            <FormField label="Phone">
-              <Input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="+91 …"
-                autoComplete="off"
-              />
-            </FormField>
           </div>
           <div className="flex flex-wrap gap-2 pt-1">
             <Button type="submit" loading={saving} disabled={saving}>
@@ -291,8 +302,13 @@ export function UsersManager({
           <div className="mt-3 rounded-[0.85rem] border border-warning/30 bg-[var(--warning-soft)] px-3 py-2.5 text-sm">
             <p className="font-semibold text-heading">One-time login credentials</p>
             <p className="mt-1">
-              <strong>Email:</strong> {form.email}
+              <strong>Mobile:</strong> {form.phone}
             </p>
+            {form.email.trim() ? (
+              <p>
+                <strong>Email:</strong> {form.email}
+              </p>
+            ) : null}
             <p>
               <strong>Password:</strong> {oneTimePassword}
             </p>
@@ -383,9 +399,11 @@ export function UsersManager({
                       <Link href={`/dashboard/admin/users/${u.id}`} className="truncate text-sm font-semibold text-heading hover:text-primary">
                         {titleCase(u.name)}
                       </Link>
-                      <p className="truncate text-[12px] text-muted">{u.email}</p>
                       {u.phone ? (
-                        <p className="text-[11px] text-muted">{u.phone}</p>
+                        <p className="truncate text-[12px] font-semibold text-heading">{u.phone}</p>
+                      ) : null}
+                      {!isAutoEmail(u.email) ? (
+                        <p className="truncate text-[12px] text-muted">{u.email}</p>
                       ) : null}
                       <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-muted">
                         Login · /login · password hashed

@@ -2,11 +2,12 @@
 
 import { FormEvent, useState } from "react";
 import Link from "next/link";
-import { FileText } from "lucide-react";
+import { FileText, Plus } from "lucide-react";
 import type { CareReport, Patient } from "@/lib/types";
 import { todayISO } from "@/lib/schedule";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField, Input, Select, Textarea } from "@/components/ui/Input";
 import { ListTile, ListTileHeader, ListTileMeta } from "@/components/ui/ListTile";
@@ -34,6 +35,7 @@ export function CareReportsPanel({
   canWrite?: boolean;
 }) {
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     patientId: patients[0]?.id || "",
     dutyDate: todayISO(),
@@ -58,14 +60,21 @@ export function CareReportsPanel({
     }
     toast.success("Care report saved");
     setForm((prev) => ({ ...prev, summary: "", vitalsNote: "", medsNote: "" }));
+    setOpen(false);
     reloadAfterSave();
   }
 
   return (
     <div className="space-y-2">
       {canWrite ? (
-        <Panel title="Daily care report" subtitle="End-of-shift summary for the family and desk.">
-          <form onSubmit={onSubmit} className="space-y-1.5">
+        <Drawer
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Daily care report"
+          description="End-of-shift summary for the family and desk."
+          wide
+        >
+          <form onSubmit={onSubmit} className="space-y-2.5">
             <div className="grid gap-2 sm:grid-cols-2">
               <FormField label="Patient *">
                 <Select
@@ -145,14 +154,26 @@ export function CareReportsPanel({
                 />
               </FormField>
             </div>
-            <Button type="submit" loading={saving} disabled={saving}>
-              Save daily report
-            </Button>
+            <div className="sticky bottom-0 -mx-4 border-t border-[var(--line)] bg-surface/95 px-4 py-3 backdrop-blur-sm sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+              <Button type="submit" loading={saving} disabled={saving} className="h-11 w-full sm:h-auto sm:w-auto">
+                Save daily report
+              </Button>
+            </div>
           </form>
-        </Panel>
+        </Drawer>
       ) : null}
 
-      <Panel title="Report history" subtitle={`${reports.length} reports`}>
+      <Panel
+        title="Report history"
+        subtitle={`${reports.length} reports`}
+        action={
+          canWrite ? (
+            <Button type="button" size="sm" onClick={() => setOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> New report
+            </Button>
+          ) : undefined
+        }
+      >
         {reports.length === 0 ? (
           <EmptyState
             icon={<FileText className="h-5 w-5" />}
@@ -192,7 +213,7 @@ export function CareReportsPanel({
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <ListTileMeta>{r.createdByName}</ListTileMeta>
                     <Link href={`/dashboard/admin/care-reports/${r.id}`} className="text-xs font-semibold text-primary">
-                      Open report
+                      View report
                     </Link>
                     {r.attachmentUrl ? (
                       <a

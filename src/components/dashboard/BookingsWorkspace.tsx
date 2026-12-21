@@ -2813,7 +2813,7 @@ export function BookingsWorkspace({
             type="button"
             onClick={openCreate}
             aria-label="New booking"
-            className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-14 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-[var(--sidebar-fg)] shadow-[var(--shadow-lg)] transition active:scale-95 sm:hidden"
+            className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-14 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-[var(--sidebar-fg)] shadow-[var(--shadow-lg)] transition active:scale-95 sm:hidden"
           >
             <CalendarPlus className="h-5 w-5" /> New
           </button>

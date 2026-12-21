@@ -1,11 +1,12 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { ClipboardPlus, Clock, Lock, Trash2 } from "lucide-react";
+import { Clock, Lock, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import type { Booking, MedicationLog, MedicationType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { usePagedList } from "@/hooks/usePagedList";
 import { PhotoCapture } from "@/components/dashboard/PhotoCapture";
+import { Drawer } from "@/components/ui/Drawer";
 import { Pagination } from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/toast";
 import { reloadAfterSave } from "@/lib/client-refresh";
@@ -69,6 +70,9 @@ export function MedicationPanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyType, setHistoryType] = useState<"all" | MedicationType>("all");
+  const [modalOpen, setModalOpen] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -103,6 +107,7 @@ export function MedicationPanel({
     setRoute(defaultRoute[type] || "");
     setNotes("");
     setPhotoDataUrl(null);
+    setModalOpen(false);
     reloadAfterSave();
   }
 
@@ -134,6 +139,19 @@ export function MedicationPanel({
     iv: "IV",
     ointment: "Topical",
   };
+  const filteredLogs = logs.filter((l) => {
+    if (historyType !== "all" && l.type !== historyType) return false;
+    const q = historyQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      l.medicineName.toLowerCase().includes(q) ||
+      l.patientName.toLowerCase().includes(q) ||
+      l.dose.toLowerCase().includes(q) ||
+      (l.route || "").toLowerCase().includes(q) ||
+      l.bookingId.toLowerCase().includes(q)
+    );
+  });
+
   const {
     page,
     pageCount,
@@ -141,53 +159,46 @@ export function MedicationPanel({
     rows: logRows,
     setPage,
     setPageSize,
-  } = usePagedList(logs, 8);
+    resetPage,
+  } = usePagedList(filteredLogs, 8);
 
   const injectCount = logs.filter((l) => l.type === "injection" || l.type === "iv").length;
 
   return (
     <div className="space-y-2">
-      <div className="nurse-hero grid gap-2 p-2.5 md:grid-cols-[1.2fr_0.8fr] md:p-3">
+      <div className="nurse-hero flex flex-wrap items-center justify-between gap-2 p-2.5 md:p-3">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
             Clinical record · MAR
           </p>
-          <h2 className="font-display mt-1 text-2xl tracking-[-0.03em] text-heading md:text-3xl">
-            Log medicine given
+          <h2 className="font-display mt-0.5 text-xl tracking-[-0.03em] text-heading md:text-2xl">
+            Medicine chart
           </h2>
-          <p className="mt-1.5 max-w-xl text-sm text-muted">
-            Tablets, syrups, injections, and IV — dose, route, time, optional photo.
+          <p className="text-xs text-muted">
+            {logs.length} entries · {injectCount} inject / IV · {duties.length} patients
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-2 self-end">
-          <div className="nurse-hero-chip text-center">
-            <p className="text-xl font-semibold text-heading">{logs.length}</p>
-            <p className="mt-0.5 text-[10px] uppercase tracking-[0.12em] text-muted">Entries</p>
-          </div>
-          <div className="nurse-hero-chip text-center">
-            <p className="text-xl font-semibold text-heading">{injectCount}</p>
-            <p className="mt-0.5 text-[10px] uppercase tracking-[0.12em] text-muted">Inject / IV</p>
-          </div>
-          <div className="nurse-hero-chip text-center">
-            <p className="text-xl font-semibold text-heading">{duties.length}</p>
-            <p className="mt-0.5 text-[10px] uppercase tracking-[0.12em] text-muted">Patients</p>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setOk("");
+            setModalOpen(true);
+          }}
+          className="btn btn-primary shrink-0"
+        >
+          <Plus className="h-4 w-4" /> New entry
+        </button>
       </div>
 
-      <div className="grid gap-2 xl:grid-cols-[0.95fr_1.05fr]">
-        {/* Entry form */}
-        <form onSubmit={onSubmit} className="soft-panel space-y-2 rounded-[var(--radius-xl)] p-2.5 md:p-3">
-          <div className="flex items-center gap-2 border-b border-[var(--line)] pb-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-white">
-              <ClipboardPlus className="h-4 w-4" />
-            </span>
-            <div>
-              <h3 className="font-display text-xl text-heading">New chart entry</h3>
-              <p className="text-sm text-muted">Fill after giving medicine</p>
-            </div>
-          </div>
-
+      <Drawer
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="New medicine entry"
+        description="Auto-locked live date & time · saved to patient MAR"
+        wide
+      >
+        <form onSubmit={onSubmit} className="space-y-3">
           {duties.length === 0 ? (
             <div className="rounded-[var(--radius-lg)] bg-paper-2 px-4 py-3 text-center text-sm text-muted">
               No active patient assigned to you. You can still review your past entries on the
@@ -244,8 +255,8 @@ export function MedicationPanel({
               ) : null}
 
               <div>
-                <p className="mb-2 text-sm font-medium text-heading">Drug type</p>
-                <div className="flex flex-wrap gap-2">
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Drug type</p>
+                <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] sm:flex-wrap">
                   {typeOptions.map((opt) => (
                     <button
                       key={opt.value}
@@ -257,7 +268,7 @@ export function MedicationPanel({
                         }
                       }}
                       className={cn(
-                        "btn btn-sm",
+                        "btn btn-sm shrink-0 whitespace-nowrap",
                         type === opt.value ? "btn-primary" : "btn-outline",
                       )}
                     >
@@ -287,6 +298,23 @@ export function MedicationPanel({
                     placeholder="e.g. 1g / 10 units / 5ml"
                     required
                   />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {["1 tab", "500mg", "1g", "5ml", "10 units"].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setDose(d)}
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 text-[11px] font-semibold transition",
+                          dose === d
+                            ? "border-primary bg-primary text-white"
+                            : "border-[var(--line)] bg-surface text-muted hover:border-primary/40 hover:text-heading",
+                        )}
+                      >
+                        {d}
+                      </button>
+                    ))}
+                  </div>
                 </label>
                 <label className="block text-sm font-medium">
                   Route of administration
@@ -339,9 +367,41 @@ export function MedicationPanel({
 
               <label className="block text-sm font-medium">
                 Nurse remarks
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {["Before food", "After food", "After sugar check", "No reaction", "Patient comfortable"].map(
+                    (phrase) => {
+                      const on = notes.includes(phrase);
+                      return (
+                        <button
+                          key={phrase}
+                          type="button"
+                          onClick={() =>
+                            setNotes(
+                              on
+                                ? notes
+                                    .split(", ")
+                                    .filter((x) => x !== phrase)
+                                    .join(", ")
+                                : [notes.trim(), phrase].filter(Boolean).join(", "),
+                            )
+                          }
+                          className={cn(
+                            "rounded-full border px-2 py-0.5 text-[11px] font-semibold transition",
+                            on
+                              ? "border-primary bg-primary text-white"
+                              : "border-[var(--line)] bg-surface text-muted hover:border-primary/40 hover:text-heading",
+                          )}
+                        >
+                          {on ? "✓ " : "+ "}
+                          {phrase}
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
                 <textarea
                   className="field mt-1.5"
-                  rows={3}
+                  rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Before food, after sugar check, no adverse reaction..."
@@ -357,9 +417,11 @@ export function MedicationPanel({
                 previewClassName="h-36 rounded-xl"
               />
 
-              <button type="submit" disabled={saving} className="btn btn-primary w-full">
-                {saving ? "Saving to chart…" : "Add to medicine chart"}
-              </button>
+              <div className="sticky bottom-0 -mx-4 border-t border-[var(--line)] bg-surface/95 px-4 py-3 backdrop-blur-sm sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+                <button type="submit" disabled={saving} className="btn btn-primary h-11 w-full text-sm font-semibold">
+                  {saving ? "Saving to chart…" : "Add to medicine chart"}
+                </button>
+              </div>
               {error ? (
                 <p className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-danger">{error}</p>
               ) : null}
@@ -369,47 +431,89 @@ export function MedicationPanel({
             </>
           )}
         </form>
+      </Drawer>
 
-        {/* Chart table */}
-        <section className="soft-panel overflow-hidden rounded-[1.75rem]">
-          <div className="border-b border-[var(--line)] px-3 py-2 md:px-3">
-            <h3 className="font-display text-2xl">Administered drugs</h3>
-            <p className="mt-1 text-sm text-ink-soft">Only your logged entries (admin sees all nurses)</p>
+      {/* Chart table */}
+      <section className="soft-panel overflow-hidden rounded-2xl">
+          <div className="space-y-2 border-b border-[var(--line)] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-bold text-heading">Administered drugs</h3>
+                <p className="text-xs text-muted">
+                  {filteredLogs.length} of {logs.length} entries · only your logged MAR
+                </p>
+              </div>
+            </div>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+              <input
+                className="field field-with-icon !py-1.5 text-xs"
+                placeholder="Search medicine, patient, dose, route…"
+                value={historyQuery}
+                onChange={(e) => {
+                  setHistoryQuery(e.target.value);
+                  resetPage();
+                }}
+              />
+            </div>
+            <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+              {(["all", "injection", "tablet", "syrup", "iv", "ointment"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => {
+                    setHistoryType(t);
+                    resetPage();
+                  }}
+                  className={cn(
+                    "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition",
+                    historyType === t
+                      ? "bg-primary text-white"
+                      : "bg-paper-2 text-muted hover:text-heading",
+                  )}
+                >
+                  {t === "iv" ? "IV" : t}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {logs.length === 0 ? (
-            <div className="px-3 py-2 text-center text-sm text-ink-soft md:px-3">
-              Chart is empty. Add the first administered drug.
+          {filteredLogs.length === 0 ? (
+            <div className="px-3 py-6 text-center text-sm text-muted">
+              {logs.length === 0
+                ? "Chart is empty. Add the first administered drug."
+                : "No matching medicine entries."}
             </div>
           ) : (
             <div className="divide-y divide-[var(--line)]">
               {logRows.map((m, index) => (
-                <article key={m.id} className="px-3 py-2 md:px-3">
+                <article key={m.id} className="border-l-4 border-l-primary/50 px-3 py-2.5 transition hover:bg-paper-2/40">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold text-ink-soft">
-                          #{logs.length - ((page - 1) * pageSize + index)}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-muted">
+                          #{filteredLogs.length - ((page - 1) * pageSize + index)}
                         </span>
-                        <h4 className="font-semibold text-ink">{m.medicineName}</h4>
+                        <h4 className="text-sm font-bold text-heading">{m.medicineName}</h4>
                         <span
                           className={cn(
-                            "rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
                             typeBadge[m.type],
                           )}
                         >
                           {m.type}
                         </span>
                       </div>
-                      <p className="mt-1.5 text-sm text-ink-soft">
-                        {m.patientName} · <span className="font-medium text-ink">Dose {m.dose}</span>
+                      <p className="mt-1 text-xs text-muted">
+                        <span className="font-semibold text-heading">{m.patientName}</span> ·{" "}
+                        <span className="font-semibold text-heading">{m.dose}</span>
                         {m.route ? ` · ${m.route}` : ""}
                       </p>
-                      <p className="mt-1 text-xs text-ink-soft">
+                      <p className="mt-0.5 text-[11px] text-muted">
                         Given {new Date(m.timeGiven).toLocaleString("en-IN")} · {m.bookingId}
                       </p>
                       {m.notes ? (
-                        <p className="mt-2 rounded-xl bg-paper-2 px-3 py-2 text-sm text-ink-soft">
+                        <p className="mt-1.5 rounded-lg bg-paper-2 px-2.5 py-1 text-xs text-heading">
                           {m.notes}
                         </p>
                       ) : null}
@@ -418,18 +522,37 @@ export function MedicationPanel({
                         <img
                           src={m.photoUrl}
                           alt={m.medicineName}
-                          className="mt-3 h-24 w-36 rounded-xl object-cover"
+                          className="mt-2 h-20 w-32 rounded-lg object-cover"
                         />
                       ) : null}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(m.id)}
-                      className="rounded-full bg-[#fde8e4] p-2 text-[#c45c4a]"
-                      aria-label="Delete entry"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBookingId(m.bookingId);
+                          setMedicineName(m.medicineName);
+                          setType(m.type);
+                          setDose(m.dose);
+                          setRoute(m.route || defaultRoute[m.type] || "");
+                          setModalOpen(true);
+                        }}
+                        className="rounded-full bg-paper-2 p-1.5 text-primary transition hover:bg-[var(--primary-soft)]"
+                        aria-label="Repeat medicine"
+                        title="Repeat this medicine"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(m.id)}
+                        className="rounded-full bg-[#fde8e4] p-1.5 text-[#c45c4a]"
+                        aria-label="Delete entry"
+                        title="Delete entry"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </article>
               ))}
@@ -448,8 +571,21 @@ export function MedicationPanel({
               </div>
             </div>
           )}
-        </section>
-      </div>
+      </section>
+
+      {/* Mobile app-style floating action button above the bottom tab bar */}
+      <button
+        type="button"
+        onClick={() => {
+          setError("");
+          setOk("");
+          setModalOpen(true);
+        }}
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-white shadow-[var(--shadow-lg)] transition active:scale-95 sm:hidden"
+        aria-label="New medicine entry"
+      >
+        <Plus className="h-4 w-4" /> New
+      </button>
     </div>
   );
 }

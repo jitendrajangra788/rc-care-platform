@@ -163,6 +163,8 @@ export type NursePatientRow = {
   today: string;
   morningDone: boolean;
   eveningDone: boolean;
+  morningMarkedAt?: string;
+  eveningMarkedAt?: string;
   attendanceComplete: boolean;
   isTodayDuty: boolean;
   urgent: boolean;
@@ -203,7 +205,13 @@ export function nursePatients(db: DbShape, user: SessionUser): NursePatientRow[]
       (b) => b.status === "active" || b.status === "assigned",
     );
     const isTodayDuty = !!active && active.startDate <= today;
-    const progress = active
+    const progress: {
+      morningDone: boolean;
+      eveningDone: boolean;
+      complete: boolean;
+      morning?: { createdAt: string };
+      evening?: { createdAt: string };
+    } = active
       ? dutyProgress(history, active.id, today, active.shift)
       : { morningDone: false, eveningDone: false, complete: false };
     const reports = (reportsByPatient.get(p.id) || []).sort((a, b) =>
@@ -231,6 +239,8 @@ export function nursePatients(db: DbShape, user: SessionUser): NursePatientRow[]
       today,
       morningDone: progress.morningDone,
       eveningDone: progress.eveningDone,
+      morningMarkedAt: progress.morning?.createdAt,
+      eveningMarkedAt: progress.evening?.createdAt,
       attendanceComplete: progress.complete,
       isTodayDuty,
       urgent: !!urgent,

@@ -4,8 +4,6 @@ import { ArrowLeft, FileText } from "lucide-react";
 import { getSession, requireRole } from "@/lib/auth";
 import { readDb } from "@/lib/db";
 import { nurseView, patientIdsForUser, staffForUser } from "@/lib/scope";
-import { PageHeader } from "@/components/dashboard/PageHeader";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { NursePatientChart } from "@/components/dashboard/NursePatientChart";
 
 export default async function NursePatientDetailPage({
@@ -58,21 +56,17 @@ export default async function NursePatientDetailPage({
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
-    <div className="dash-stack max-w-[1400px] pb-20 md:pb-0">
+    <div className="dash-stack max-w-[1400px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <PageHeader
-          eyebrow="Clinical chart · Assigned care only"
-          title={patient.name}
-          subtitle={[patient.area, active?.shift, active?.address].filter(Boolean).join(" · ") || "Assigned duty"}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Link href="/dashboard/nurse/reports" className="btn btn-outline btn-sm">
-            <FileText className="h-3.5 w-3.5" /> All reports
-          </Link>
-          <Link href="/dashboard/nurse/patients" className="btn btn-outline btn-sm">
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to worklist
-          </Link>
-        </div>
+        <Link
+          href="/dashboard/nurse/patients"
+          className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-primary"
+        >
+          <ArrowLeft className="h-4 w-4" /> My patients
+        </Link>
+        <Link href="/dashboard/nurse/reports" className="btn btn-ghost btn-sm">
+          <FileText className="h-3.5 w-3.5" /> All reports
+        </Link>
       </div>
 
       <NursePatientChart
@@ -88,7 +82,6 @@ export default async function NursePatientDetailPage({
         initialTab={initialTab}
       />
 
-      <NurseMobileDock />
     </div>
   );
 }

@@ -5,7 +5,6 @@ import { nurseView, patientIdsForUser } from "@/lib/scope";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { CarePlansPanel } from "@/components/care/CarePlansPanel";
 import { CareReportsPanel } from "@/components/care/CareReportsPanel";
-import { NurseMobileDock } from "@/components/dashboard/NurseMobileDock";
 import { StatCard } from "@/components/ui/StatCard";
 
 export default async function NurseCarePlansPage() {
@@ -20,7 +19,7 @@ export default async function NurseCarePlansPage() {
   const activePlans = carePlans.filter((p) => (p.status || "active") === "active").length;
 
   return (
-    <div className="dash-stack pb-20 md:pb-0">
+    <div className="dash-stack">
       <PageHeader
         eyebrow="Nurse ops · Clinical"
         title="Care plans"
@@ -47,7 +46,6 @@ export default async function NurseCarePlansPage() {
       </div>
       <CarePlansPanel carePlans={carePlans} patients={patients} canWrite />
       <CareReportsPanel reports={reports} patients={patients} canWrite />
-      <NurseMobileDock />
     </div>
   );
 }

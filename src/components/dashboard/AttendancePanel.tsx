@@ -7,14 +7,12 @@ import {
   Camera,
   CheckCircle2,
   CloudOff,
-  Flag,
   KeyRound,
   MapPin,
   Moon,
   Navigation,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
   Sun,
   Wallet,
   Clock3,
@@ -39,6 +37,7 @@ import {
   type PhotoCaptureHandle,
 } from "@/components/dashboard/PhotoCapture";
 import { Badge } from "@/components/ui/Badge";
+import { Drawer } from "@/components/ui/Drawer";
 import { Pagination } from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/toast";
 
@@ -109,16 +108,36 @@ function qualityPct(accuracy?: number) {
   return 25;
 }
 
+export function MarkPresentTrigger({
+  className,
+  children,
+}: {
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => window.dispatchEvent(new CustomEvent("rc:open-mark-present"))}
+      className={className}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function AttendancePanel({
   duties,
   history,
   salaryPerShift = 700,
   allowPhotoOnlyAttendance = false,
+  modalOnly = false,
 }: {
   duties: Duty[];
   history: Attendance[];
   salaryPerShift?: number;
   allowPhotoOnlyAttendance?: boolean;
+  modalOnly?: boolean;
 }) {
   const dutyDate = todayDutyDate();
   const [bookingId, setBookingId] = useState(duties[0]?.id || "");
@@ -130,6 +149,10 @@ export function AttendancePanel({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [markOpen, setMarkOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [overrideReason, setOverrideReason] = useState("");
   const [demoForce, setDemoForce] = useState(false);
   const [queueCount, setQueueCount] = useState(0);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
@@ -382,6 +405,19 @@ export function AttendancePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const onOpen = () => {
+      setError("");
+      setWizardStep(1);
+      setOverrideReason("");
+      setDemoForce(false);
+      setMarkOpen(true);
+      refreshGps();
+    };
+    window.addEventListener("rc:open-mark-present", onOpen);
+    return () => window.removeEventListener("rc:open-mark-present", onOpen);
+  }, []);
+
   async function submitSlot(
     slot: AttendanceSlot,
     opts?: { pinCareSite?: boolean; forceDemo?: boolean },
@@ -490,6 +526,7 @@ export function AttendancePanel({
         toast.success(`${slot} · ${punctuality}`, timingNote);
       }
       notifyEvent("attendance", { dedupeKey: `attendance-${bookingId}-${slot}-${todayDutyDate()}` });
+      setMarkOpen(false);
       reloadAfterSave(undefined, ANNOUNCE_RELOAD_MS);
     } catch {
       setSaving(false);
@@ -527,6 +564,354 @@ export function AttendancePanel({
             ? "warning"
             : "success";
 
+  function openMarkPresent() {
+    setError("");
+    setWizardStep(1);
+    setOverrideReason("");
+    setDemoForce(false);
+    setMarkOpen(true);
+    refreshGps();
+  }
+
+  if (modalOnly) {
+    return (
+      <Drawer
+        open={markOpen}
+        onClose={() => setMarkOpen(false)}
+        title="Duty check-in"
+        description={[
+          selected?.patientName,
+          selected?.shift,
+          new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }),
+          selected?.id,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      >
+        <div className="space-y-4">
+          <ol className="flex items-start px-1">
+            {[
+              { num: 1 as const, label: "Location", done: wizardStep > 1 },
+              { num: 2 as const, label: "Selfie", done: wizardStep > 2 },
+              { num: 3 as const, label: "Confirm", done: false },
+            ].map((s, i, arr) => {
+              const active = wizardStep === s.num;
+              return (
+                <li key={s.label} className="flex flex-1 flex-col items-start gap-1 last:flex-none">
+                  <div className="flex w-full items-center">
+                    <button
+                      type="button"
+                      disabled={!s.done}
+                      onClick={() => s.done && setWizardStep(s.num)}
+                      className={cn(
+                        "grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold transition",
+                        s.done
+                          ? "cursor-pointer bg-success text-white"
+                          : active
+                            ? "bg-primary text-white ring-4 ring-[var(--primary-soft)]"
+                            : "bg-paper-2 text-muted",
+                      )}
+                    >
+                      {s.done ? <CheckCircle2 className="h-4 w-4" /> : s.num}
+                    </button>
+                    {i < arr.length - 1 ? (
+                      <span
+                        className={cn(
+                          "mx-1.5 h-0.5 flex-1 rounded-full transition",
+                          s.done ? "bg-success" : "bg-[var(--line)]",
+                        )}
+                      />
+                    ) : null}
+                  </div>
+                  <span
+                    className={cn(
+                      "text-[10px] font-semibold uppercase tracking-wide",
+                      s.done ? "text-success" : active ? "text-primary" : "text-muted",
+                    )}
+                  >
+                    {s.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+
+          {wizardStep === 1 ? (
+            <div className="space-y-3">
+              <section
+                className={cn(
+                  "overflow-hidden rounded-2xl border",
+                  gpsTone === "success" && "border-success/30",
+                  gpsTone === "warning" && "border-warning/40",
+                  gpsTone === "danger" && "border-danger/30",
+                  gpsTone === "neutral" && "border-[var(--line)]",
+                )}
+              >
+                <div
+                  className={cn(
+                    "flex items-center gap-3 px-3.5 py-3",
+                    gpsTone === "success" && "bg-[linear-gradient(120deg,var(--success-soft),transparent)]",
+                    gpsTone === "warning" && "bg-[linear-gradient(120deg,var(--warning-soft),transparent)]",
+                    gpsTone === "danger" && "bg-[linear-gradient(120deg,var(--danger-soft),transparent)]",
+                    gpsTone === "neutral" && "bg-paper-2/70",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-white shadow-sm",
+                      gpsTone === "success" && "bg-success",
+                      gpsTone === "warning" && "bg-warning",
+                      gpsTone === "danger" && "bg-danger",
+                      gpsTone === "neutral" && "bg-primary",
+                    )}
+                  >
+                    {gpsLoading ? (
+                      <span className="absolute inset-0 animate-ping rounded-2xl bg-primary/40" />
+                    ) : null}
+                    <Navigation className={cn("relative h-5 w-5", gpsLoading && "animate-pulse")} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={cn(
+                        "text-sm font-bold leading-snug",
+                        gpsTone === "success" && "text-success",
+                        gpsTone === "warning" && "text-[var(--warning)]",
+                        gpsTone === "danger" && "text-danger",
+                        gpsTone === "neutral" && "text-heading",
+                      )}
+                    >
+                      {!gps
+                        ? gpsError || (gpsLoading ? "Checking your location…" : "Waiting for GPS")
+                        : !usableGps
+                          ? gpsError || "GPS signal is weak — enable high accuracy and refresh"
+                          : within
+                            ? "Location verified · within allowed range"
+                            : `Outside allowed range · ${formatDistance(distance!)} away`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={refreshGps}
+                    disabled={gpsLoading}
+                    title="Refresh location"
+                    aria-label="Refresh location"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--line)] bg-surface text-primary shadow-xs transition hover:bg-[var(--primary-soft)] disabled:opacity-60"
+                  >
+                    <RefreshCw className={cn("h-4 w-4", gpsLoading && "animate-spin")} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 divide-x divide-[var(--line)] border-t border-[var(--line)] bg-surface text-center">
+                  <div className="px-2 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Distance from patient</p>
+                    <p className="text-sm font-bold tabular-nums text-heading">
+                      {distance != null ? formatDistance(distance) : "—"}
+                    </p>
+                  </div>
+                  <div className="px-2 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">GPS signal</p>
+                    <p className="text-sm font-bold tabular-nums text-heading">
+                      {gps
+                        ? `${quality === "good" ? "Strong" : quality === "ok" ? "Fair" : "Weak"} · ${formatAccuracy(gps.accuracy)}`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="px-2 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Allowed range</p>
+                    <p className="text-sm font-bold tabular-nums text-heading">{radius} m</p>
+                  </div>
+                </div>
+              </section>
+
+              {!within || !usableGps ? (
+                <div className="space-y-1.5 rounded-2xl border border-[var(--line)] bg-paper-2/40 p-3">
+                  <p className="text-xs font-semibold text-heading">
+                    Why are you checking in outside range?
+                  </p>
+                  <div className="space-y-1.5">
+                    {[
+                      "Weak GPS signal (at patient's home)",
+                      "Saved site location is wrong",
+                      "Remote / off-site duty",
+                    ].map((reason) => {
+                      const picked = overrideReason === reason;
+                      return (
+                        <button
+                          key={reason}
+                          type="button"
+                          onClick={() => {
+                            const next = picked ? "" : reason;
+                            setOverrideReason(next);
+                            setDemoForce(Boolean(next));
+                          }}
+                          className={cn(
+                            "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs font-medium transition",
+                            picked
+                              ? "border-primary bg-[var(--primary-soft)] text-primary"
+                              : "border-[var(--line)] bg-surface text-heading hover:bg-paper-2",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "grid h-4 w-4 shrink-0 place-items-center rounded-full border",
+                              picked ? "border-primary bg-primary text-white" : "border-[var(--line-strong)]",
+                            )}
+                          >
+                            {picked ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                          </span>
+                          <span>{reason}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setMarkOpen(false)}
+                  className="btn btn-outline flex-1 justify-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    (!gps && !allowPhotoOnlyAttendance) ||
+                    ((!within || !usableGps) && !overrideReason && !allowPhotoOnlyAttendance)
+                  }
+                  onClick={() => setWizardStep(2)}
+                  className="btn btn-primary flex-[2] justify-center disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Continue to selfie →
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {wizardStep === 2 ? (
+            <div className="space-y-3">
+              <PhotoCapture
+                ref={photoCaptureRef}
+                value={photoDataUrl}
+                onChange={setPhotoDataUrl}
+                title={
+                  nextSlot === "evening"
+                    ? "Take night check-in photo"
+                    : "Take morning check-in photo"
+                }
+                hint="Tap to open camera or choose from gallery"
+                captureMode="environment"
+              />
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(1)}
+                  className="btn btn-outline flex-1 justify-center"
+                >
+                  ← Back
+                </button>
+                <button
+                  type="button"
+                  disabled={!photoDataUrl}
+                  onClick={() => setWizardStep(3)}
+                  className="btn btn-primary flex-[2] justify-center disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Next: Confirm →
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {wizardStep === 3 ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-paper-2/40 p-3">
+                {photoDataUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={photoDataUrl}
+                    alt="Check-in selfie"
+                    className="h-16 w-16 shrink-0 rounded-xl object-cover ring-2 ring-success/40"
+                  />
+                ) : null}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-sm font-bold text-heading">
+                    {selected?.patientName} · {selected?.shift}
+                  </p>
+                  <p className="text-xs text-muted">
+                    Location:{" "}
+                    <span className={cn("font-semibold", gpsTone === "success" || demoForce ? "text-success" : "text-danger")}>
+                      {demoForce
+                        ? overrideReason || "Remote / off-site check-in"
+                        : within
+                          ? `Verified (${formatDistance(distance!)})`
+                          : distance != null
+                            ? `${formatDistance(distance)} away`
+                            : "GPS"}
+                    </span>
+                  </p>
+                  <p className="text-xs font-semibold text-success">Photo attached ✓</p>
+                </div>
+              </div>
+
+              {needsPin ? (
+                <div className="rounded-2xl border border-[var(--line)] bg-surface p-3">
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                    Care site PIN
+                  </label>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <KeyRound className="h-4 w-4 text-primary" />
+                    <input
+                      className="field max-w-[12rem] tracking-[0.35em]"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      placeholder="••••"
+                      value={sitePin}
+                      onChange={(e) =>
+                        setSitePin(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(2)}
+                  className="btn btn-outline flex-1 justify-center"
+                >
+                  ← Back
+                </button>
+                <button
+                  type="button"
+                  onClick={() => nextSlot && submitSlot(nextSlot)}
+                  disabled={!nextSlot || Boolean(requirementsReason) || saving}
+                  className="btn btn-primary flex-[2] justify-center !py-3 text-base disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {nextSlot === "evening" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+                  {saving
+                    ? "Saving…"
+                    : isSingleShift(selected?.shift)
+                      ? `Mark ${selected?.shift} Present`
+                      : nextSlot === "evening"
+                        ? "Mark Night Present"
+                        : "Mark Morning Present"}
+                </button>
+              </div>
+              {error ? (
+                <p className="rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-xs text-danger">
+                  {error}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </Drawer>
+    );
+  }
+
   return (
     <div className="space-y-3">
       {/* Current duty highlight */}
@@ -546,17 +931,52 @@ export function AttendancePanel({
               <p className="mt-1 line-clamp-2 text-sm text-muted">{selected.address}</p>
             ) : null}
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <Badge tone={progress.complete ? "success" : progress.morningDone ? "primary" : "warning"}>
-              {statusLabel}
-            </Badge>
-            <Badge tone={progress.complete ? "success" : "neutral"}>
-              {progress.complete ? `Salary · ${formatINR(shiftPay)}` : "Salary after night"}
-            </Badge>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+            <div className="flex flex-wrap gap-1.5">
+              <Badge tone={progress.complete ? "success" : progress.morningDone ? "primary" : "warning"}>
+                {statusLabel}
+              </Badge>
+              <Badge tone={progress.complete ? "success" : "neutral"}>
+                {progress.complete ? `Salary · ${formatINR(shiftPay)}` : "Salary after night"}
+              </Badge>
+            </div>
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(true)}
+                className="btn btn-outline h-11 flex-1 justify-center bg-surface/90 px-4 text-sm font-semibold sm:flex-none"
+              >
+                <Clock3 className="h-4 w-4 text-primary" />
+                Attendance history
+                <span className="rounded-full bg-paper-2 px-1.5 py-0.5 text-[11px] font-bold text-heading">
+                  {history.length}
+                </span>
+              </button>
+              {selected ? (
+                progress.complete ? (
+                  <span className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-success px-6 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(22,163,74,0.25)] sm:flex-none">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Present
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openMarkPresent}
+                    className="btn h-11 flex-1 justify-center border-0 bg-danger px-6 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(220,38,38,0.28)] hover:brightness-95 sm:flex-none"
+                  >
+                    <span className="relative flex h-2 w-2">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/80" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+                    </span>
+                    Mark Present
+                  </button>
+                )
+              ) : null}
+            </div>
           </div>
         </div>
 
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           <SlotMetric
             icon={<Sun className="h-4 w-4" />}
             title="Morning"
@@ -603,8 +1023,8 @@ export function AttendancePanel({
             ))}
           </div>
           <p className="mt-1.5 text-[11px] text-muted">
-            Opens 15 min early · 10 min grace · late ≤30 min · then half-day (0.5×). GPS ≤{radius}m
-            + photo{needsPin ? " + site PIN" : ""}.
+            Opens 15 min early · 10 min grace · GPS within {radius} m + selfie
+            {needsPin ? " + site PIN" : ""}
           </p>
         </div>
       </section>
@@ -623,21 +1043,15 @@ export function AttendancePanel({
         </button>
       ) : null}
 
-      <div className="grid gap-3 xl:grid-cols-[1.25fr_0.85fr]">
-        {/* Left: workflow */}
+      <div className="space-y-3">
+        {/* Main workflow */}
         <div className="space-y-3">
           {/* Care site selection */}
-          <section className="soft-panel rounded-[var(--radius-xl)] p-3 md:p-4">
-            <div className="mb-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-                Care sites
-              </p>
-              <h3 className="font-display mt-1 text-xl text-heading md:text-2xl">
-                Select care site
-              </h3>
-              <p className="mt-0.5 text-sm text-muted">
-                Choose the assigned duty you are checking in for.
-              </p>
+          {duties.length > 1 ? (
+          <section className="soft-panel rounded-[var(--radius-xl)] p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-heading">Choose duty to check in</h3>
+              <span className="text-xs text-muted">{duties.length} assigned</span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {duties.map((d) => {
@@ -649,7 +1063,7 @@ export function AttendancePanel({
                     type="button"
                     onClick={() => setBookingId(d.id)}
                     className={cn(
-                      "rounded-[var(--radius-lg)] border px-3 py-3 text-left transition",
+                      "rounded-[var(--radius-lg)] border px-3 py-2.5 text-left transition",
                       active
                         ? "border-primary bg-[var(--primary-soft)] shadow-[var(--shadow-xs)] ring-2 ring-primary/20"
                         : "border-[var(--line)] bg-surface hover:border-primary/25 hover:bg-[var(--secondary)]",
@@ -657,10 +1071,11 @@ export function AttendancePanel({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-name text-base text-heading md:text-lg">{d.patientName}</p>
-                        <p className="mt-1 line-clamp-2 text-sm text-muted">{d.address}</p>
-                        <p className="mt-1 text-xs font-medium text-muted">{d.id}</p>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
+                        <p className="truncate text-sm font-bold text-heading">{d.patientName}</p>
+                        <p className="truncate text-xs text-muted">
+                          {d.id} · {d.address}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {isSingleShift(d.shift) ? (
                             <MiniBadge ok={p.complete} label={d.shift} />
                           ) : (
@@ -687,6 +1102,7 @@ export function AttendancePanel({
               })}
             </div>
           </section>
+          ) : null}
 
           {progress.complete ? (
             <section className="rounded-[var(--radius-xl)] border border-success/25 bg-[var(--success-soft)] px-4 py-6 text-center">
@@ -698,311 +1114,428 @@ export function AttendancePanel({
             </section>
           ) : (
             <>
-              {/* GPS */}
-              <section className="soft-panel rounded-[var(--radius-xl)] p-3 md:p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-                      Step 1 · Location
-                    </p>
-                    <h3 className="font-display mt-1 text-xl text-heading">GPS verification</h3>
-                    <p className="mt-0.5 text-sm text-muted">
-                      Confirm you are within the care-site geofence.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={refreshGps}
-                    className="btn btn-primary btn-sm"
-                    disabled={gpsLoading}
-                  >
-                    <RefreshCw className={cn("h-3.5 w-3.5", gpsLoading && "animate-spin")} />
-                    {gpsLoading ? "Locating…" : "Refresh GPS"}
-                  </button>
-                </div>
-
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <InfoChip
-                    label="Coordinates"
-                    value={gps ? `${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}` : "Waiting…"}
-                    icon={<Navigation className="h-3.5 w-3.5" />}
-                  />
-                  <InfoChip
-                    label="Accuracy"
-                    value={gps ? formatAccuracy(gps.accuracy) : "—"}
-                    icon={<MapPin className="h-3.5 w-3.5" />}
-                  />
-                  <InfoChip
-                    label="Distance from site"
-                    value={distance != null ? formatDistance(distance) : "—"}
-                  />
-                  <InfoChip
-                    label="Site GPS"
-                    value={
-                      siteLat != null && siteLng != null
-                        ? `${siteLat.toFixed(5)}, ${siteLng.toFixed(5)}`
-                        : "Not set"
-                    }
-                  />
-                  <InfoChip label="Geofence radius" value={`${radius} m`} />
-                </div>
-
-                {gps ? (
-                  <div className="mt-3">
-                    <div className="mb-1 flex justify-between text-[10px] font-semibold uppercase tracking-wide text-muted">
-                      <span>Signal strength</span>
-                      <span>{qualityPct(gps.accuracy)}%</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-paper-2">
-                      <div
-                        className={cn(
-                          "h-full rounded-full transition-all",
-                          quality === "good"
-                            ? "bg-success"
-                            : quality === "ok"
-                              ? "bg-primary"
-                              : "bg-danger",
-                        )}
-                        style={{ width: `${qualityPct(gps.accuracy)}%` }}
-                      />
-                    </div>
-                  </div>
-                ) : null}
-
-                {cityMismatch && usableGps ? (
-                  <p className="mt-3 rounded-[var(--radius-lg)] bg-[var(--danger-soft)] px-3 py-2.5 text-sm text-danger">
-                    Aap aur care site {formatDistance(distance!)} door ho. Site ka saved GPS galat ho
-                    sakta hai — care desk se location dubara set karvao.
-                  </p>
-                ) : null}
-                {weakGps && within ? (
-                  <p className="mt-3 rounded-[var(--radius-lg)] bg-[var(--warning-soft)] px-3 py-2.5 text-sm text-[var(--warning)]">
-                    GPS thoda weak hai (±{Math.round(gps?.accuracy || 0)}m), lekin aap site ke fence
-                    ke andar ho. Present mark ho sakta hai.
-                  </p>
-                ) : null}
-
-                <div
-                  className={cn(
-                    "mt-3 rounded-[var(--radius-lg)] px-3 py-2.5 text-sm font-semibold",
-                    gpsTone === "success" && "bg-[var(--success-soft)] text-success",
-                    gpsTone === "warning" && "bg-[var(--warning-soft)] text-[var(--warning)]",
-                    gpsTone === "danger" && "bg-[var(--danger-soft)] text-danger",
-                    gpsTone === "neutral" && "bg-paper-2 text-muted",
-                  )}
-                >
-                  {!gps
-                    ? gpsError || (gpsLoading ? "GPS lock ho raha hai…" : "Waiting for GPS")
-                    : !usableGps && !demoForce
-                      ? gpsError || "Exact GPS nahi mila — High accuracy on karke Refresh GPS karo"
-                      : demoForce
-                        ? `Remote check-in on · ${distance != null ? formatDistance(distance) : "—"} away`
-                        : within
-                          ? `Verified · aap site par ho · ${formatDistance(distance!)} (fence ${radius}m)`
-                          : `Site se bahar · ${formatDistance(distance!)} door`}
-                </div>
-                {allowPhotoOnlyAttendance ? (
-                  <div className="mt-2 rounded-[var(--radius-lg)] bg-[var(--success-soft)] px-3 py-2 text-xs font-semibold text-success">
-                    Photo-only attendance admin ne on kiya hai — GPS issue hone par bhi photo click karke present laga sakte ho.
-                  </div>
-                ) : null}
+              <section className="soft-panel rounded-2xl p-3">
+                <p className="mb-2 text-xs font-bold text-heading">How check-in works</p>
+                <ol className="grid grid-cols-3 gap-2 text-center">
+                  {[
+                    { icon: <MapPin className="h-4 w-4" />, label: "Location", hint: "Auto GPS" },
+                    { icon: <Camera className="h-4 w-4" />, label: "Selfie", hint: "Live photo" },
+                    { icon: <CheckCircle2 className="h-4 w-4" />, label: "Confirm", hint: "Present" },
+                  ].map((s, i) => (
+                    <li key={s.label} className="rounded-xl bg-paper-2/60 px-2 py-2.5">
+                      <span className="mx-auto grid h-8 w-8 place-items-center rounded-full bg-[var(--primary-soft)] text-primary">
+                        {s.icon}
+                      </span>
+                      <p className="mt-1 text-xs font-bold text-heading">
+                        {i + 1}. {s.label}
+                      </p>
+                      <p className="text-[10px] text-muted">{s.hint}</p>
+                    </li>
+                  ))}
+                </ol>
               </section>
 
-              {needsPin ? (
-                <section className="soft-panel rounded-[var(--radius-xl)] p-3 md:p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-                    Step · Site PIN
-                  </p>
-                  <h3 className="font-display mt-1 text-xl text-heading">Enter care site PIN</h3>
-                  <div className="mt-3 flex items-center gap-2">
-                    <KeyRound className="h-5 w-5 text-primary" />
-                    <input
-                      className="field max-w-[14rem] tracking-[0.35em]"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      maxLength={6}
-                      placeholder="••••"
-                      value={sitePin}
-                      onChange={(e) =>
-                        setSitePin(e.target.value.replace(/\D/g, "").slice(0, 6))
-                      }
-                    />
-                  </div>
-                </section>
-              ) : null}
+              <Drawer
+                open={markOpen}
+                onClose={() => setMarkOpen(false)}
+                title="Duty check-in"
+                description={[
+                  selected?.patientName,
+                  selected?.shift,
+                  new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }),
+                  selected?.id,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              >
+                <div className="space-y-4">
+                  <ol className="flex items-start px-1">
+                    {[
+                      { num: 1 as const, label: "Location", done: wizardStep > 1 },
+                      { num: 2 as const, label: "Selfie", done: wizardStep > 2 },
+                      { num: 3 as const, label: "Confirm", done: false },
+                    ].map((s, i, arr) => {
+                      const active = wizardStep === s.num;
+                      return (
+                        <li key={s.label} className="flex flex-1 flex-col items-start gap-1 last:flex-none">
+                          <div className="flex w-full items-center">
+                            <button
+                              type="button"
+                              disabled={!s.done}
+                              onClick={() => s.done && setWizardStep(s.num)}
+                              className={cn(
+                                "grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold transition",
+                                s.done
+                                  ? "cursor-pointer bg-success text-white"
+                                  : active
+                                    ? "bg-primary text-white ring-4 ring-[var(--primary-soft)]"
+                                    : "bg-paper-2 text-muted",
+                              )}
+                            >
+                              {s.done ? <CheckCircle2 className="h-4 w-4" /> : s.num}
+                            </button>
+                            {i < arr.length - 1 ? (
+                              <span
+                                className={cn(
+                                  "mx-1.5 h-0.5 flex-1 rounded-full transition",
+                                  s.done ? "bg-success" : "bg-[var(--line)]",
+                                )}
+                              />
+                            ) : null}
+                          </div>
+                          <span
+                            className={cn(
+                              "text-[10px] font-semibold uppercase tracking-wide",
+                              s.done ? "text-success" : active ? "text-primary" : "text-muted",
+                            )}
+                          >
+                            {s.label}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
 
-              {/* Photo */}
-              <section className="soft-panel rounded-[var(--radius-xl)] p-3 md:p-4">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-                      Step 2 · Photo
-                    </p>
-                    <h3 className="font-display mt-1 text-xl text-heading">
-                      {nextSlot === "evening"
-                        ? "Night check-in photo"
-                        : "Morning check-in photo"}
-                    </h3>
-                    <p className="mt-0.5 text-sm text-muted">
-                      {nextSlot === "evening"
-                        ? "Required for night present and duty completion."
-                        : "Required for morning present at the care site."}
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary-soft)] px-3 py-1 text-xs font-semibold text-primary">
-                    <Camera className="h-3.5 w-3.5" />
-                    {photoDataUrl ? "Photo ready" : "Photo required"}
-                  </span>
-                </div>
-                <PhotoCapture
-                  ref={photoCaptureRef}
-                  value={photoDataUrl}
-                  onChange={setPhotoDataUrl}
-                  title={
-                    nextSlot === "evening"
-                      ? "Capture night check-in photo"
-                      : "Capture morning check-in photo"
-                  }
-                  hint="Tap to open camera or choose from gallery"
-                  captureMode="environment"
-                />
-              </section>
-
-              {/* Actions */}
-              <section className="soft-panel space-y-2 rounded-[var(--radius-xl)] p-3 md:p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-                  Actions
-                </p>
-                <h3 className="font-display text-xl text-heading">Mark attendance</h3>
-                <p className="text-sm text-muted">
-                  Complete GPS, photo{needsPin ? ", and site PIN" : ""} before marking present.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => setDemoForce((v) => !v)}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-[var(--radius-lg)] border px-3 py-3 text-left transition",
-                    demoForce
-                      ? "border-primary/30 bg-[var(--primary-soft)]"
-                      : "border-[var(--line)] bg-surface hover:bg-paper-2",
-                  )}
-                >
-                  <Sparkles
-                    className={cn("mt-0.5 h-5 w-5", demoForce ? "text-primary" : "text-muted")}
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold text-heading">
-                      Remote / demo check-in {demoForce ? "(on)" : "(off)"}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-muted">
-                      Use for weak GPS or remote testing. Does not change salary rules.
-                    </span>
-                  </span>
-                </button>
-
-                {farAway ? (
-                  <button
-                    type="button"
-                    disabled={!gps || saving || !photoDataUrl || !nextSlot}
-                    onClick={() => nextSlot && submitSlot(nextSlot, { pinCareSite: true })}
-                    className="btn btn-outline w-full justify-center disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <MapPin className="h-4 w-4" />
-                    Pin care site to my GPS & mark {nextSlot}
-                  </button>
-                ) : null}
-
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={refreshGps}
-                    className="btn btn-outline w-full justify-center"
-                    disabled={gpsLoading}
-                  >
-                    <RefreshCw className={cn("h-4 w-4", gpsLoading && "animate-spin")} />
-                    Refresh GPS
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => photoCaptureRef.current?.open()}
-                    className="btn btn-outline w-full justify-center"
-                  >
-                    <Camera className="h-4 w-4" />
-                    {photoDataUrl ? "Retake attendance photo" : "Capture attendance photo"}
-                  </button>
-                </div>
-
-                {isSingleShift(selected?.shift) ? (
-                  <button
-                    type="button"
-                    onClick={() => nextSlot && submitSlot(nextSlot)}
-                    disabled={!nextSlot || Boolean(requirementsReason) || saving}
-                    className="btn btn-primary w-full justify-center !py-3 text-base disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {selected?.shift === "Night" ? (
-                      <Moon className="h-4 w-4" />
-                    ) : (
-                      <Sun className="h-4 w-4" />
+                  {wizardStep === 1 ? (
+                    <div className="space-y-3">
+                  {/* GPS */}
+                  <section
+                    className={cn(
+                      "overflow-hidden rounded-2xl border",
+                      gpsTone === "success" && "border-success/30",
+                      gpsTone === "warning" && "border-warning/40",
+                      gpsTone === "danger" && "border-danger/30",
+                      gpsTone === "neutral" && "border-[var(--line)]",
                     )}
-                    {saving ? "Saving…" : `Mark ${selected?.shift} present`}
-                  </button>
-                ) : (
-                  <>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        onClick={() => submitSlot("morning")}
-                        disabled={!canMarkMorning}
-                        title={morningReason || undefined}
+                  >
+                    <div
+                      className={cn(
+                        "flex items-center gap-3 px-3.5 py-3",
+                        gpsTone === "success" && "bg-[linear-gradient(120deg,var(--success-soft),transparent)]",
+                        gpsTone === "warning" && "bg-[linear-gradient(120deg,var(--warning-soft),transparent)]",
+                        gpsTone === "danger" && "bg-[linear-gradient(120deg,var(--danger-soft),transparent)]",
+                        gpsTone === "neutral" && "bg-paper-2/70",
+                      )}
+                    >
+                      <span
                         className={cn(
-                          "btn w-full justify-center !py-3 disabled:cursor-not-allowed disabled:opacity-50",
-                          nextSlot === "morning" ? "btn-primary" : "btn-outline",
+                          "relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-white shadow-sm",
+                          gpsTone === "success" && "bg-success",
+                          gpsTone === "warning" && "bg-warning",
+                          gpsTone === "danger" && "bg-danger",
+                          gpsTone === "neutral" && "bg-primary",
                         )}
                       >
-                        <Sun className="h-4 w-4" />
-                        {saving && nextSlot === "morning" ? "Saving…" : "Mark morning present"}
-                      </button>
+                        {gpsLoading ? (
+                          <span className="absolute inset-0 animate-ping rounded-2xl bg-primary/40" />
+                        ) : null}
+                        <Navigation className={cn("relative h-5 w-5", gpsLoading && "animate-pulse")} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={cn(
+                            "text-sm font-bold leading-snug",
+                            gpsTone === "success" && "text-success",
+                            gpsTone === "warning" && "text-[var(--warning)]",
+                            gpsTone === "danger" && "text-danger",
+                            gpsTone === "neutral" && "text-heading",
+                          )}
+                        >
+                          {!gps
+                            ? gpsError || (gpsLoading ? "Checking your location…" : "Waiting for GPS")
+                            : !usableGps
+                              ? gpsError || "GPS signal is weak — enable high accuracy and refresh"
+                              : within
+                                ? "Location verified · within allowed range"
+                                : `Outside allowed range · ${formatDistance(distance!)} away`}
+                        </p>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => submitSlot("evening")}
-                        disabled={!canMarkEvening}
-                        title={eveningReason || undefined}
-                        className={cn(
-                          "btn w-full justify-center !py-3 disabled:cursor-not-allowed disabled:opacity-50",
-                          nextSlot === "evening" ? "btn-primary" : "btn-outline",
-                        )}
+                        onClick={refreshGps}
+                        disabled={gpsLoading}
+                        title="Refresh location"
+                        aria-label="Refresh location"
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--line)] bg-surface text-primary shadow-xs transition hover:bg-[var(--primary-soft)] disabled:opacity-60"
                       >
-                        <Moon className="h-4 w-4" />
-                        {saving && nextSlot === "evening" ? "Saving…" : "Mark night present"}
+                        <RefreshCw className={cn("h-4 w-4", gpsLoading && "animate-spin")} />
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => submitSlot("evening")}
-                      disabled={!canCompleteDuty}
-                      title={completeReason || undefined}
-                      className="btn btn-primary w-full justify-center !py-3 text-base disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Flag className="h-4 w-4" />
-                      {saving && nextSlot === "evening" ? "Saving…" : "Complete duty"}
-                    </button>
-                  </>
-                )}
 
-                {actionHint ? (
-                  <p className="rounded-[var(--radius-lg)] bg-paper-2 px-3 py-2 text-sm text-muted">
-                    {actionHint}
-                  </p>
-                ) : null}
+                    <div className="grid grid-cols-3 divide-x divide-[var(--line)] border-t border-[var(--line)] bg-surface text-center">
+                      <div className="px-2 py-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Distance from patient</p>
+                        <p className="text-sm font-bold tabular-nums text-heading">
+                          {distance != null ? formatDistance(distance) : "—"}
+                        </p>
+                      </div>
+                      <div className="px-2 py-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">GPS signal</p>
+                        <p className="text-sm font-bold tabular-nums text-heading">
+                          {gps
+                            ? `${quality === "good" ? "Strong" : quality === "ok" ? "Fair" : "Weak"} · ${formatAccuracy(gps.accuracy)}`
+                            : "—"}
+                        </p>
+                      </div>
+                      <div className="px-2 py-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Allowed range</p>
+                        <p className="text-sm font-bold tabular-nums text-heading">{radius} m</p>
+                      </div>
+                    </div>
 
-                {!canMarkMorning && morningReason && nextSlot !== "morning" ? (
-                  <p className="text-xs text-muted">Morning: {morningReason}</p>
-                ) : null}
-                {!canMarkEvening && eveningReason && nextSlot !== "evening" ? (
-                  <p className="text-xs text-muted">Night / complete: {eveningReason}</p>
-                ) : null}
-              </section>
+                    {gps ? (
+                      <div className="h-1 bg-paper-2">
+                        <div
+                          className={cn(
+                            "h-full transition-all",
+                            quality === "good" ? "bg-success" : quality === "ok" ? "bg-primary" : "bg-danger",
+                          )}
+                          style={{ width: `${qualityPct(gps.accuracy)}%` }}
+                        />
+                      </div>
+                    ) : null}
+
+                    {(cityMismatch && usableGps) || (weakGps && within) || allowPhotoOnlyAttendance ? (
+                      <div className="space-y-1.5 border-t border-[var(--line)] bg-surface px-3.5 py-2.5 text-xs">
+                        {cityMismatch && usableGps ? (
+                          <p className="text-danger">
+                            Site ka saved GPS galat ho sakta hai — care desk se location dubara set karvao.
+                          </p>
+                        ) : null}
+                        {weakGps && within ? (
+                          <p className="text-[var(--warning)]">
+                            GPS thoda weak hai (±{Math.round(gps?.accuracy || 0)}m), lekin aap fence ke andar ho.
+                          </p>
+                        ) : null}
+                        {allowPhotoOnlyAttendance ? (
+                          <p className="font-semibold text-success">
+                            Photo-only attendance on hai — GPS issue me bhi photo se present laga sakte ho.
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    <details className="group border-t border-[var(--line)] bg-surface px-3.5 py-2 text-xs">
+                      <summary className="cursor-pointer list-none font-semibold text-muted hover:text-heading">
+                        Technical details
+                      </summary>
+                      <div className="mt-1.5 grid gap-1 text-muted sm:grid-cols-2">
+                        <p>
+                          You:{" "}
+                          <span className="font-semibold text-heading">
+                            {gps ? `${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}` : "—"}
+                          </span>
+                        </p>
+                        <p>
+                          Site:{" "}
+                          <span className="font-semibold text-heading">
+                            {siteLat != null && siteLng != null
+                              ? `${siteLat.toFixed(5)}, ${siteLng.toFixed(5)}`
+                              : "Not set"}
+                          </span>
+                        </p>
+                      </div>
+                    </details>
+                  </section>
+
+                    {!within || !usableGps ? (
+                      <div className="space-y-1.5 rounded-2xl border border-[var(--line)] bg-paper-2/40 p-3">
+                        <p className="text-xs font-semibold text-heading">
+                          Why are you checking in outside range?
+                        </p>
+                        <div className="space-y-1.5">
+                          {[
+                            "Weak GPS signal (at patient's home)",
+                            "Saved site location is wrong",
+                            "Remote / off-site duty",
+                          ].map((reason) => {
+                            const picked = overrideReason === reason;
+                            return (
+                              <button
+                                key={reason}
+                                type="button"
+                                onClick={() => {
+                                  const next = picked ? "" : reason;
+                                  setOverrideReason(next);
+                                  setDemoForce(Boolean(next));
+                                }}
+                                className={cn(
+                                  "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs font-medium transition",
+                                  picked
+                                    ? "border-primary bg-[var(--primary-soft)] text-primary"
+                                    : "border-[var(--line)] bg-surface text-heading hover:bg-paper-2",
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    "grid h-4 w-4 shrink-0 place-items-center rounded-full border",
+                                    picked ? "border-primary bg-primary text-white" : "border-[var(--line-strong)]",
+                                  )}
+                                >
+                                  {picked ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                                </span>
+                                <span>{reason}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setMarkOpen(false)}
+                        className="btn btn-outline flex-1 justify-center"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          (!gps && !allowPhotoOnlyAttendance) ||
+                          ((!within || !usableGps) && !overrideReason && !allowPhotoOnlyAttendance)
+                        }
+                        onClick={() => setWizardStep(2)}
+                        className="btn btn-primary flex-[2] justify-center disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Continue to selfie →
+                      </button>
+                    </div>
+                    </div>
+                  ) : null}
+
+                  {wizardStep === 2 ? (
+                    <div className="space-y-3">
+                      <PhotoCapture
+                        ref={photoCaptureRef}
+                        value={photoDataUrl}
+                        onChange={setPhotoDataUrl}
+                        title={
+                          nextSlot === "evening"
+                            ? "Take night check-in photo"
+                            : "Take morning check-in photo"
+                        }
+                        hint="Tap to open camera or choose from gallery"
+                        captureMode="environment"
+                      />
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(1)}
+                          className="btn btn-outline flex-1 justify-center"
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!photoDataUrl}
+                          onClick={() => setWizardStep(3)}
+                          className="btn btn-primary flex-[2] justify-center disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Next: Confirm →
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {wizardStep === 3 ? (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-paper-2/40 p-3">
+                        {photoDataUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={photoDataUrl}
+                            alt="Check-in selfie"
+                            className="h-16 w-16 shrink-0 rounded-xl object-cover ring-2 ring-success/40"
+                          />
+                        ) : null}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-sm font-bold text-heading">
+                            {selected?.patientName} · {selected?.shift}
+                          </p>
+                          <p className="text-xs text-muted">
+                            Location:{" "}
+                            <span className={cn("font-semibold", gpsTone === "success" || demoForce ? "text-success" : "text-danger")}>
+                              {demoForce
+                                ? overrideReason || "Remote / off-site check-in"
+                                : within
+                                  ? `Verified (${formatDistance(distance!)})`
+                                  : distance != null
+                                    ? `${formatDistance(distance)} away`
+                                    : "GPS"}
+                            </span>
+                          </p>
+                          <p className="text-xs font-semibold text-success">Photo attached ✓</p>
+                        </div>
+                      </div>
+
+                      {needsPin ? (
+                        <div className="rounded-2xl border border-[var(--line)] bg-surface p-3">
+                          <label className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                            Care site PIN
+                          </label>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <KeyRound className="h-4 w-4 text-primary" />
+                            <input
+                              className="field max-w-[12rem] tracking-[0.35em]"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              maxLength={6}
+                              placeholder="••••"
+                              value={sitePin}
+                              onChange={(e) =>
+                                setSitePin(e.target.value.replace(/\D/g, "").slice(0, 6))
+                              }
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {farAway ? (
+                        <button
+                          type="button"
+                          disabled={!gps || saving || !photoDataUrl || !nextSlot}
+                          onClick={() => nextSlot && submitSlot(nextSlot, { pinCareSite: true })}
+                          className="btn btn-outline w-full justify-center disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <MapPin className="h-4 w-4" />
+                          Pin care site to my GPS &amp; mark present
+                        </button>
+                      ) : null}
+
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(2)}
+                          className="btn btn-outline flex-1 justify-center"
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nextSlot && submitSlot(nextSlot)}
+                          disabled={!nextSlot || Boolean(requirementsReason) || saving}
+                          className="btn btn-primary flex-[2] justify-center !py-3 text-base disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {nextSlot === "evening" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+                          {saving
+                            ? "Saving…"
+                            : isSingleShift(selected?.shift)
+                              ? `Mark ${selected?.shift} Present`
+                              : nextSlot === "evening"
+                                ? "Mark Night Present"
+                                : "Mark Morning Present"}
+                        </button>
+                      </div>
+
+                      {actionHint ? (
+                        <p className="text-center text-xs text-muted">{actionHint}</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </Drawer>
             </>
           )}
 
@@ -1018,22 +1551,15 @@ export function AttendancePanel({
           ) : null}
         </div>
 
-        {/* Right: history */}
-        <aside className="soft-panel h-fit rounded-[var(--radius-xl)] p-3 md:p-4 xl:sticky xl:top-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-                Timeline
-              </p>
-              <h3 className="font-display mt-1 text-xl text-heading md:text-2xl">
-                Attendance history
-              </h3>
-              <p className="mt-0.5 text-sm text-muted">Morning, night, and visit check-ins</p>
-            </div>
-            <Badge tone="neutral">{filteredHistory.length}</Badge>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-1.5">
+        {/* History drawer */}
+        <Drawer
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          title="Attendance history"
+          description={`${filteredHistory.length} check-in records · morning, night and visit`}
+          wide
+        >
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
             {(
               [
                 ["all", "All"],
@@ -1052,7 +1578,7 @@ export function AttendancePanel({
                   resetHistPage();
                 }}
                 className={cn(
-                  "rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition",
                   historyFilter === key
                     ? "bg-primary text-[var(--sidebar-fg)]"
                     : "bg-paper-2 text-heading hover:bg-[var(--secondary)]",
@@ -1076,22 +1602,22 @@ export function AttendancePanel({
                 return (
                   <article
                     key={a.id}
-                    className="overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-surface shadow-[var(--shadow-xs)]"
+                    className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-surface p-2 shadow-[var(--shadow-xs)] transition hover:border-primary/25"
                   >
-                    <div className="flex gap-0">
+                    <div className="flex items-center gap-2.5">
                       {a.photoUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={a.photoUrl}
                           alt=""
-                          className="h-24 w-20 shrink-0 object-cover sm:h-28 sm:w-24"
+                          className="h-14 w-14 shrink-0 rounded-lg bg-paper-2 object-cover"
                         />
                       ) : (
-                        <div className="grid h-24 w-20 shrink-0 place-items-center bg-paper-2 sm:h-28 sm:w-24">
+                        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-paper-2">
                           <Camera className="h-5 w-5 text-muted" />
                         </div>
                       )}
-                      <div className="min-w-0 flex-1 p-2.5">
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
                             className={cn(
@@ -1131,13 +1657,11 @@ export function AttendancePanel({
                             <Badge tone="danger">Weak GPS</Badge>
                           ) : null}
                         </div>
-                        <p className="mt-1.5 text-sm font-semibold text-heading">{a.bookingId}</p>
-                        <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
-                          <Clock3 className="h-3 w-3" />
-                          {formatDateTime(a.createdAt)}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted">
-                          {formatDistance(a.distanceMeters)} · {a.lat.toFixed(4)}, {a.lng.toFixed(4)}
+                        <p className="mt-1 flex items-center gap-1 truncate text-xs text-muted">
+                          <Clock3 className="h-3 w-3 shrink-0" />
+                          <span className="truncate">
+                            {formatDateTime(a.createdAt)} · {a.bookingId} · {formatDistance(a.distanceMeters)}
+                          </span>
                         </p>
                       </div>
                     </div>
@@ -1159,7 +1683,7 @@ export function AttendancePanel({
               </>
             )}
           </div>
-        </aside>
+        </Drawer>
       </div>
     </div>
   );
@@ -1186,11 +1710,11 @@ function SlotMetric({
         active && !done && "border-primary/35 bg-[var(--primary-soft)]",
       )}
     >
-      <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+      <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
         {icon}
         {title}
       </p>
-      <p className="mt-1 text-base font-semibold text-heading">{status}</p>
+      <p className="mt-0.5 truncate text-sm font-bold text-heading">{status}</p>
     </div>
   );
 }
@@ -1208,22 +1732,3 @@ function MiniBadge({ ok, label }: { ok: boolean; label: string }) {
   );
 }
 
-function InfoChip({
-  label,
-  value,
-  icon,
-}: {
-  label: string;
-  value: string;
-  icon?: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-paper-2/60 px-3 py-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-heading">
-        {icon}
-        {value}
-      </p>
-    </div>
-  );
-}

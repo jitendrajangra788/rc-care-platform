@@ -14,7 +14,7 @@ export default async function FamilyLivePage() {
       <PageHeader
         eyebrow="Family portal"
         title="Live care"
-        subtitle="Duty status from saved check-ins, site photos, medicine, vitals, billing, and emergency SOS."
+        subtitle="Today's nurse visit, medicine, updates and check-in photos."
       />
       <FamilyLiveCare
         bookings={bookings}

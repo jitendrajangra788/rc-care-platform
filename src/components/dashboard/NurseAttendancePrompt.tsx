@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useScrollLock } from "@/lib/scroll-lock";
 import {
   CheckCircle2,
   Loader2,
@@ -87,6 +87,7 @@ export function NurseAttendancePrompt({
   const [gpsError, setGpsError] = useState("");
   const watchRef = useRef<number | null>(null);
   const spokenRef = useRef(false);
+  useScrollLock(open);
 
   const triggerAlert = useCallback(() => {
     if (!duty || muted) return;
@@ -191,10 +192,10 @@ export function NurseAttendancePrompt({
         role="dialog"
         aria-modal="true"
         aria-labelledby="nurse-att-prompt-title"
-        className="w-full max-w-md overflow-hidden rounded-t-3xl border border-[var(--line)] bg-surface shadow-[var(--shadow-lg)] sm:rounded-3xl"
+        className="flex max-h-[min(92dvh,640px)] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-[var(--line)] bg-surface shadow-[var(--shadow-lg)] sm:rounded-3xl"
       >
         {/* Top gradient header */}
-        <div className="relative bg-[linear-gradient(120deg,#087F8C_0%,#0d5f59_60%,#10263b_100%)] px-4 pb-4 pt-4 text-white">
+        <div className="relative shrink-0 bg-[linear-gradient(120deg,#087F8C_0%,#0d5f59_60%,#10263b_100%)] px-4 pb-3.5 pt-3.5 text-white">
           <div className="flex items-start justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-sm">
               <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-300" />
@@ -239,7 +240,7 @@ export function NurseAttendancePrompt({
         </div>
 
         {/* Body */}
-        <div className="space-y-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {/* Duty summary card */}
           <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-3">
             <div className="flex items-center justify-between gap-2">
@@ -305,14 +306,17 @@ export function NurseAttendancePrompt({
 
           {/* Actions */}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Link
-              href="/dashboard/nurse/attendance"
-              onClick={dismiss}
+            <button
+              type="button"
+              onClick={() => {
+                dismiss();
+                window.dispatchEvent(new CustomEvent("rc:open-mark-present"));
+              }}
               className="btn btn-primary h-11 flex-1 justify-center text-sm font-semibold"
             >
               <MapPinned className="h-4 w-4" />
               Mark Attendance Now
-            </Link>
+            </button>
             <button
               type="button"
               onClick={() => triggerAlert()}

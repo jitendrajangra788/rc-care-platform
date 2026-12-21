@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -68,6 +68,47 @@ function dutyState(progress: ReturnType<typeof dutyProgress>, shift?: Booking["s
   return "pending" as const;
 }
 
+function toMin(hm?: string) {
+  if (!hm || !/^\d{1,2}:\d{2}$/.test(hm)) return null;
+  const [h, m] = hm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+/** Expected HH:mm for a slot; nurses get 15 min grace before "Late". */
+function slotDue(booking: Booking, key: "morning" | "night" | "visit") {
+  const single = isSingleShift(booking.shift);
+  if (key === "morning") return booking.shiftStartTime || "07:00";
+  if (key === "visit") return booking.shiftStartTime || "10:00";
+  return single ? booking.shiftStartTime || "19:00" : "19:00";
+}
+
+function slotTiming(booking: Booking, key: "morning" | "night" | "visit", done: boolean, nowMin: number | null) {
+  const due = slotDue(booking, key);
+  if (done || nowMin == null) return { due, late: false, upcoming: false };
+  if (booking.startDate && booking.startDate > todayDutyDate()) return { due, late: false, upcoming: true };
+  const d = toMin(due);
+  if (d == null) return { due, late: false, upcoming: false };
+  return { due, late: nowMin > d + 15, upcoming: nowMin < d };
+}
+
+function dutyIsLate(booking: Booking, attendance: Attendance[], today: string, nowMin: number | null) {
+  const p = dutyProgress(attendance, booking.id, today, booking.shift);
+  return dutySlots(booking.shift).some((s) => {
+    const done = s.key === "morning" ? p.morningDone : s.key === "visit" ? p.complete : p.eveningDone;
+    return slotTiming(booking, s.key, done, nowMin).late;
+  });
+}
+
+function initials(name?: string) {
+  return (name || "?")
+    .split(" ")
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
 function markTime(iso?: string) {
   if (!iso) return undefined;
   return new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
@@ -93,6 +134,22 @@ export function AdminAttendanceWorkspace({
   const [dateFilter, setDateFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspectOpen, setInspectOpen] = useState(false);
+  const [nowMin, setNowMin] = useState<number | null>(null);
+  const [clock, setClock] = useState("");
+
+  useEffect(() => {
+    const tick = () => {
+      const d = new Date();
+      setNowMin(d.getHours() * 60 + d.getMinutes());
+      setClock(d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));
+    };
+    const first = window.setTimeout(tick, 0);
+    const id = window.setInterval(tick, 30000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+  }, []);
 
   const staffNameById = useMemo(
     () => Object.fromEntries(staff.map((s) => [s.id, s.name])),
@@ -140,7 +197,12 @@ export function AdminAttendanceWorkspace({
 
   const liveDuties = useMemo(() => {
     const q = dutyQuery.trim().toLowerCase();
-    return activeDuties.filter((b) => {
+    const rank = (b: Booking) => {
+      if (dutyIsLate(b, attendance, today, nowMin)) return 0;
+      const s = dutyState(dutyProgress(attendance, b.id, today, b.shift), b.shift);
+      return s === "pending" ? 1 : s === "progress" ? 2 : 3;
+    };
+    return activeDuties.slice().sort((a, b) => rank(a) - rank(b)).filter((b) => {
       const nurse = staff.find((s) => s.id === b.assignedStaffId);
       const progress = dutyProgress(attendance, b.id, today, b.shift);
       const state = dutyState(progress, b.shift);
@@ -154,7 +216,11 @@ export function AdminAttendanceWorkspace({
         (b.area || "").toLowerCase().includes(q)
       );
     });
-  }, [activeDuties, attendance, dutyFilter, dutyQuery, staff, today]);
+  }, [activeDuties, attendance, dutyFilter, dutyQuery, staff, today, nowMin]);
+
+  const lateCount = activeDuties.filter((b) => dutyIsLate(b, attendance, today, nowMin)).length;
+  const slotsNeed = kpis.morningNeed + kpis.nightNeed;
+  const presentPct = slotsNeed ? Math.round(((kpis.morning + kpis.night) / slotsNeed) * 100) : 0;
 
   const filteredFeed = useMemo(() => {
     return attendance
@@ -249,22 +315,71 @@ export function AdminAttendanceWorkspace({
         }
       />
 
-      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-        <Kpi label="Today marks" value={String(kpis.todayMarks)} hint={`${kpis.complete} duties complete`} />
+      <section className="soft-panel rounded-xl p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
+            </span>
+            <p className="text-sm font-semibold text-heading">
+              Live · {presentPct}% present
+            </p>
+            {clock ? <span className="text-xs text-muted">updated {clock}</span> : null}
+          </div>
+          {lateCount ? (
+            <button
+              type="button"
+              onClick={() => {
+                setTab("today");
+                setDutyFilter("pending");
+              }}
+              className="rounded-full bg-[var(--danger-soft)] px-2.5 py-1 text-xs font-bold text-danger"
+            >
+              ⚠ {lateCount} late — no check-in
+            </button>
+          ) : (
+            <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-xs font-semibold text-success">
+              No late staff
+            </span>
+          )}
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper-2">
+          <div
+            className="h-full rounded-full bg-[linear-gradient(90deg,var(--primary),var(--success))] transition-all"
+            style={{ width: `${presentPct}%` }}
+          />
+        </div>
+      </section>
+
+      <div className="dash-grid-stats cols-4">
         <Kpi
-          label="Morning done"
-          value={`${kpis.morning}/${kpis.morningNeed || activeDuties.length}`}
-          hint="Duties that need a morning mark"
+          icon={<Sun className="h-4 w-4" />}
+          tone="warning"
+          label="Morning"
+          value={`${kpis.morning}/${kpis.morningNeed}`}
+          hint="Checked in"
         />
         <Kpi
-          label="Night done"
-          value={`${kpis.night}/${kpis.nightNeed || activeDuties.length}`}
+          icon={<Moon className="h-4 w-4" />}
+          tone="primary"
+          label="Night"
+          value={`${kpis.night}/${kpis.nightNeed}`}
           hint="Salary unlocks after night"
         />
         <Kpi
+          icon={<Users className="h-4 w-4" />}
+          tone="success"
+          label="Complete"
+          value={`${kpis.complete}/${activeDuties.length}`}
+          hint={`${kpis.todayMarks} marks today`}
+        />
+        <Kpi
+          icon={<ShieldAlert className="h-4 w-4" />}
+          tone="danger"
           label="Alerts"
-          value={String(kpis.weak + kpis.desk)}
-          hint={`${kpis.weak} weak GPS · ${kpis.desk} desk marks`}
+          value={String(lateCount + kpis.weak + kpis.desk)}
+          hint={`${lateCount} late · ${kpis.weak} weak GPS · ${kpis.desk} desk`}
         />
       </div>
 
@@ -281,16 +396,11 @@ export function AdminAttendanceWorkspace({
 
       {tab === "today" ? (
         <div className="space-y-3">
-          <section className="soft-panel space-y-3 rounded-[var(--radius-2xl)] p-3">
-            <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+          <section className="soft-panel space-y-2 rounded-xl p-2.5">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-                  Live duty board
-                </p>
-                <h2 className="font-display text-2xl text-heading">Who is present today</h2>
-                <p className="mt-0.5 text-sm text-muted">
-                  Morning and night both marked means the duty is complete.
-                </p>
+                <h2 className="text-lg font-bold text-heading">Who is present today</h2>
+                <p className="text-xs text-muted">Late staff on top · updates automatically</p>
               </div>
               <ViewToggle
                 value={layout}
@@ -348,6 +458,7 @@ export function AdminAttendanceWorkspace({
                       staff={staff.find((s) => s.id === b.assignedStaffId)}
                       attendance={attendance}
                       today={today}
+                      nowMin={nowMin}
                     />
                   ))}
                 </ul>
@@ -684,17 +795,31 @@ function DutyRow({
   staff,
   attendance,
   today,
+  nowMin,
 }: {
   booking: Booking;
   staff?: Staff;
   attendance: Attendance[];
   today: string;
+  nowMin: number | null;
 }) {
   const progress = dutyProgress(attendance, booking.id, today, booking.shift);
   const state = dutyState(progress, booking.shift);
+  const late = dutyIsLate(booking, attendance, today, nowMin);
 
   return (
-    <li className="grid gap-2 border-b border-[var(--line)] px-3 py-3 last:border-0 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_minmax(10rem,1fr)_7rem] lg:items-center lg:gap-3 lg:px-4">
+    <li
+      className={cn(
+        "grid gap-2 border-b border-l-4 border-[var(--line)] px-3 py-2.5 last:border-b-0 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_minmax(10rem,1fr)_7rem] lg:items-center lg:gap-3 lg:px-4",
+        late
+          ? "border-l-danger bg-[var(--danger-soft)]/40"
+          : state === "complete"
+            ? "border-l-success"
+            : state === "progress"
+              ? "border-l-warning"
+              : "border-l-[var(--line-strong)]",
+      )}
+    >
       <div className="min-w-0">
         <Link
           href={`/dashboard/admin/bookings/${booking.id}`}
@@ -709,19 +834,40 @@ function DutyRow({
           · {booking.address}
         </p>
       </div>
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-2">
         {staff ? (
-          <Link
-            href={`/dashboard/admin/staff/${staff.id}`}
-            className="truncate text-sm font-medium text-heading hover:text-primary"
-          >
-            {staff.name}
-          </Link>
+          <>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--primary-soft)] text-[10px] font-bold text-primary">
+              {initials(staff.name)}
+            </span>
+            <Link
+              href={`/dashboard/admin/staff/${staff.id}`}
+              className="min-w-0 truncate text-sm font-medium text-heading hover:text-primary"
+            >
+              {staff.name}
+            </Link>
+            {staff.phone ? (
+              <a
+                href={`tel:${staff.phone}`}
+                className="shrink-0 rounded-full border border-[var(--line)] px-2 py-0.5 text-[10px] font-semibold text-primary hover:bg-[var(--primary-soft)]"
+              >
+                Call
+              </a>
+            ) : null}
+          </>
         ) : (
           <p className="text-sm text-muted">Unassigned</p>
         )}
       </div>
-      <p className="text-xs font-medium text-heading">{booking.shift}</p>
+      <p className="text-xs font-medium text-heading">
+        {booking.shift}
+        {booking.shiftStartTime ? (
+          <span className="block text-[10px] text-muted">
+            {booking.shiftStartTime}
+            {booking.shiftEndTime ? `–${booking.shiftEndTime}` : ""}
+          </span>
+        ) : null}
+      </p>
       <div className="flex flex-wrap gap-1.5">
         {dutySlots(booking.shift).map((slot) => {
           const done =
@@ -734,16 +880,30 @@ function DutyRow({
             slot.key === "morning"
               ? markTime(progress.morning?.createdAt)
               : markTime(progress.evening?.createdAt);
-          return (
+          const t = slotTiming(booking, slot.key, done, nowMin);
+          return t.late ? (
+            <span
+              key={slot.key}
+              className="inline-flex w-fit rounded-full bg-[var(--danger-soft)] px-2 py-1 text-[11px] font-bold text-danger"
+            >
+              {slot.label} · Late (due {t.due})
+            </span>
+          ) : (
             <SlotPill
               key={slot.key}
               done={done}
-              label={`${slot.label} · ${done ? time || "Done" : "Missing"}`}
+              label={`${slot.label} · ${done ? time || "Done" : t.upcoming ? `Due ${t.due}` : "Waiting"}`}
             />
           );
         })}
       </div>
-      <StatusBadge state={state} />
+      {late ? (
+        <span className="inline-flex w-fit rounded-full bg-danger px-2.5 py-1 text-[10px] font-bold uppercase text-white">
+          Late
+        </span>
+      ) : (
+        <StatusBadge state={state} />
+      )}
     </li>
   );
 }
@@ -820,12 +980,36 @@ function DutyCard({
   );
 }
 
-function Kpi({ label, value, hint }: { label: string; value: string; hint: string }) {
+const KPI_TONE = {
+  primary: "bg-[var(--primary-soft)] text-primary",
+  success: "bg-[var(--success-soft)] text-success",
+  warning: "bg-[var(--warning-soft)] text-warning",
+  danger: "bg-[var(--danger-soft)] text-danger",
+} as const;
+
+function Kpi({
+  label,
+  value,
+  hint,
+  icon,
+  tone,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  icon: React.ReactNode;
+  tone: keyof typeof KPI_TONE;
+}) {
   return (
-    <div className="soft-panel rounded-2xl p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-soft">{label}</p>
-      <p className="font-display mt-2 text-3xl tracking-[-0.03em]">{value}</p>
-      <p className="mt-1 text-xs text-ink-soft">{hint}</p>
+    <div className="soft-panel flex items-center gap-2.5 rounded-xl p-2.5">
+      <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", KPI_TONE[tone])}>
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-soft">{label}</p>
+        <p className="text-xl font-bold tabular-nums leading-tight text-heading">{value}</p>
+        <p className="truncate text-[10px] text-ink-soft">{hint}</p>
+      </div>
     </div>
   );
 }

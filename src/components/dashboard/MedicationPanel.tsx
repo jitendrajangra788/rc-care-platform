@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import { ClipboardPlus, Trash2 } from "lucide-react";
+import { FormEvent, useEffect, useState } from "react";
+import { ClipboardPlus, Clock, Lock, Trash2 } from "lucide-react";
 import type { Booking, MedicationLog, MedicationType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { usePagedList } from "@/hooks/usePagedList";
@@ -39,10 +39,33 @@ export function MedicationPanel({
   const [medicineName, setMedicineName] = useState("");
   const [type, setType] = useState<MedicationType>("injection");
   const [dose, setDose] = useState("");
-  const [route, setRoute] = useState("");
+  const [route, setRoute] = useState("IM");
   const [notes, setNotes] = useState("");
-  const [timeGiven, setTimeGiven] = useState("");
+  const [liveTime, setLiveTime] = useState("");
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fmt = () => {
+      const d = new Date();
+      setLiveTime(
+        d.toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: true,
+        }),
+      );
+    };
+    const t0 = window.setTimeout(fmt, 0);
+    const id = window.setInterval(fmt, 1000);
+    return () => {
+      window.clearTimeout(t0);
+      window.clearInterval(id);
+    };
+  }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -62,7 +85,7 @@ export function MedicationPanel({
         dose,
         route,
         notes,
-        timeGiven: timeGiven ? new Date(timeGiven).toISOString() : undefined,
+        timeGiven: new Date().toISOString(),
         photoDataUrl: photoDataUrl || undefined,
       }),
     });
@@ -77,9 +100,8 @@ export function MedicationPanel({
     toast.success("Saved successfully", `${medicineName} added to medicine chart`);
     setMedicineName("");
     setDose("");
-    setRoute("");
+    setRoute(defaultRoute[type] || "");
     setNotes("");
-    setTimeGiven("");
     setPhotoDataUrl(null);
     reloadAfterSave();
   }
@@ -112,11 +134,6 @@ export function MedicationPanel({
     iv: "IV",
     ointment: "Topical",
   };
-  function nowLocal() {
-    const d = new Date();
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    return d.toISOString().slice(0, 16);
-  }
   const {
     page,
     pageCount,
@@ -216,7 +233,6 @@ export function MedicationPanel({
                           setType(m.type);
                           setDose(m.dose);
                           setRoute(m.route || defaultRoute[m.type] || "");
-                          setTimeGiven(nowLocal());
                         }}
                         className="shrink-0 rounded-full border border-[var(--line)] bg-surface px-2.5 py-1 text-xs font-semibold text-heading hover:border-primary/40"
                       >
@@ -280,25 +296,45 @@ export function MedicationPanel({
                     onChange={(e) => setRoute(e.target.value)}
                     placeholder="Oral / IM / IV / SC"
                   />
-                </label>
-                <label className="block text-sm font-medium">
-                  Time administered
-                  <div className="mt-1.5 flex gap-1.5">
-                    <input
-                      className="field"
-                      type="datetime-local"
-                      value={timeGiven}
-                      onChange={(e) => setTimeGiven(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setTimeGiven(nowLocal())}
-                      className="btn btn-outline btn-sm shrink-0 self-center"
-                    >
-                      Now
-                    </button>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {["Oral", "IM", "IV", "SC", "Topical"].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setRoute(r)}
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 text-[11px] font-semibold transition",
+                          route === r
+                            ? "border-primary bg-primary text-white"
+                            : "border-[var(--line)] bg-surface text-muted hover:border-primary/40 hover:text-heading",
+                        )}
+                      >
+                        {r}
+                      </button>
+                    ))}
                   </div>
                 </label>
+                <div className="block text-sm font-medium">
+                  <span className="flex items-center justify-between gap-2">
+                    <span>Time administered</span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-success">
+                      <Lock className="h-2.5 w-2.5" /> Auto · Locked
+                    </span>
+                  </span>
+                  <div
+                    className="mt-1.5 flex min-h-[42px] items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--line)] bg-paper-2 px-3 py-2 text-xs font-semibold text-heading select-none"
+                    aria-readonly="true"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span className="tabular-nums">{liveTime || "Syncing live time…"}</span>
+                    </span>
+                    <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success" />
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted">
+                    Exact date &amp; time is captured automatically on save.
+                  </p>
+                </div>
               </div>
 
               <label className="block text-sm font-medium">
